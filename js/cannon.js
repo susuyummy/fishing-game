@@ -224,7 +224,7 @@ class Cannon {
         this.muzzleFlash = 1;
         this.barrelHeat = Math.min(this.barrelHeat + 0.32, 1);
 
-        const barrelLength = 72;
+        const barrelLength = 88;
         const muzzle = {
             x: this.x + Math.cos(this.angle) * barrelLength,
             y: this.y + Math.sin(this.angle) * barrelLength
@@ -365,29 +365,136 @@ class Cannon {
     draw(ctx) {
         ctx.save();
         ctx.translate(this.x, this.y);
-        
-        // 繪製基座
-        this.drawBase(ctx);
-        
-        // 繪製炮管
-        this.drawBarrel(ctx);
-        
-        // 繪製瞄準線
-        if (this.showAimLine) {
-            this.drawAimLine(ctx);
-        }
-        
-        // 繪製升級效果
-        if (this.justUpgraded) {
-            this.drawUpgradeEffect(ctx);
-        }
-        
-        // 繪製連續電擊指示器
-        if (GAME_CONFIG.CONTINUOUS_LIGHTNING) {
-            this.drawContinuousLightningIndicator(ctx);
-        }
-        
+        this.drawCabinetTurret(ctx);
         ctx.restore();
+    }
+
+    // 依押注決定炮台配色
+    getTierColors() {
+        const bet = this.power || 1;
+        if (bet >= 500) return ['#ffe680', '#ff9d00', '#8a3b00', '255, 190, 40'];
+        if (bet >= 100) return ['#ffb3ff', '#c63bff', '#4b0a7a', '220, 90, 255'];
+        if (bet >= 20) return ['#b8ffcf', '#18c46a', '#04502a', '60, 255, 150'];
+        return ['#d9f6ff', '#3aa8ff', '#08356e', '80, 200, 255'];
+    }
+
+    drawCabinetTurret(ctx) {
+        const [light, mid, dark, glow] = this.getTierColors();
+        const t = Date.now() * 0.003;
+        const recoil = this.recoilAnimation * 10;
+
+        // 底座光環
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const halo = ctx.createRadialGradient(0, 0, 20, 0, 0, 96);
+        halo.addColorStop(0, `rgba(${glow}, 0.35)`);
+        halo.addColorStop(1, `rgba(${glow}, 0)`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, 96, Math.PI, 0);
+        ctx.fill();
+        ctx.restore();
+
+        // 金屬底座（半圓）
+        const baseGrad = ctx.createLinearGradient(0, -64, 0, 30);
+        baseGrad.addColorStop(0, '#fff2b3');
+        baseGrad.addColorStop(0.35, '#e0a420');
+        baseGrad.addColorStop(1, '#5e3500');
+        ctx.fillStyle = baseGrad;
+        ctx.beginPath();
+        ctx.arc(0, 18, 70, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#3b1f00';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // 底座內圈
+        ctx.fillStyle = '#0b1f3a';
+        ctx.beginPath();
+        ctx.arc(0, 18, 54, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        // 底座燈珠
+        for (let i = 0; i < 9; i++) {
+            const a = Math.PI + (i + 0.5) * Math.PI / 9;
+            const on = Math.floor(t * 2 + i) % 3 === 0;
+            ctx.fillStyle = on ? '#fff6b0' : '#b36b00';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * 62, 18 + Math.sin(a) * 62, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 炮管
+        ctx.save();
+        ctx.rotate(this.angle + Math.PI / 2);
+        ctx.translate(0, recoil);
+        const barrelGrad = ctx.createLinearGradient(-20, 0, 20, 0);
+        barrelGrad.addColorStop(0, dark);
+        barrelGrad.addColorStop(0.3, light);
+        barrelGrad.addColorStop(0.55, mid);
+        barrelGrad.addColorStop(1, dark);
+        ctx.fillStyle = barrelGrad;
+        ctx.strokeStyle = '#1c0d00';
+        ctx.lineWidth = 2.5;
+        // 主管
+        ctx.beginPath();
+        ctx.moveTo(-17, -4);
+        ctx.lineTo(-13, -74);
+        ctx.lineTo(13, -74);
+        ctx.lineTo(17, -4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 金色箍環
+        [-22, -50].forEach(y => {
+            ctx.fillStyle = '#ffd34d';
+            ctx.fillRect(-17, y - 5, 34, 8);
+            ctx.strokeRect(-17, y - 5, 34, 8);
+        });
+        // 炮口
+        ctx.fillStyle = '#ffd34d';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(-19, -88, 38, 16, 5) : ctx.rect(-19, -88, 38, 16);
+        ctx.fill();
+        ctx.stroke();
+        // 能量核心
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const core = ctx.createLinearGradient(0, -80, 0, -10);
+        core.addColorStop(0, `rgba(${glow}, ${0.9 + Math.sin(t * 3) * 0.1})`);
+        core.addColorStop(1, `rgba(${glow}, 0.1)`);
+        ctx.fillStyle = core;
+        ctx.fillRect(-5, -80, 10, 70);
+        if (this.muzzleFlash > 0) {
+            const flash = ctx.createRadialGradient(0, -92, 0, 0, -92, 46);
+            flash.addColorStop(0, `rgba(255,255,255,${this.muzzleFlash})`);
+            flash.addColorStop(0.4, `rgba(${glow}, ${this.muzzleFlash * 0.8})`);
+            flash.addColorStop(1, `rgba(${glow}, 0)`);
+            ctx.fillStyle = flash;
+            ctx.beginPath();
+            ctx.arc(0, -92, 46, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+        ctx.restore();
+
+        // 轉塔
+        const hub = ctx.createRadialGradient(-8, -6, 4, 0, 0, 30);
+        hub.addColorStop(0, light);
+        hub.addColorStop(0.5, mid);
+        hub.addColorStop(1, dark);
+        ctx.fillStyle = hub;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffd34d';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.ellipse(-8, -10, 9, 5, -0.5, 0, Math.PI * 2);
+        ctx.fill();
     }
 
     // 新增：繪製連續電擊指示器

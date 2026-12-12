@@ -43,26 +43,13 @@ function initializeGame() {
     // 設置賭注系統事件監聽器
     setupBetSystemListeners(game);
     
-    // 延遲確保賭注面板可見
-    setTimeout(() => {
-        const betPanel = document.getElementById('betPanel');
-        if (betPanel) {
-            betPanel.style.display = 'block';
-            betPanel.style.visibility = 'visible';
-            betPanel.style.opacity = '1';
-            console.log('賭注面板已設置為可見');
-        } else {
-            console.error('找不到賭注面板元素');
-        }
-    }, 100);
-
         // 設置視窗調整事件
         window.addEventListener('resize', () => {
             setupCanvas(canvas);
             if (game) {
                 // 重新調整遊戲元素位置
                 game.cannon.x = canvas.width / 2;
-                game.cannon.y = canvas.height - 80;
+                game.cannon.y = canvas.height - 40;
             }
         });
 
@@ -89,30 +76,12 @@ function initializeGame() {
 }
 
 function setupCanvas(canvas) {
-    const container = document.getElementById('gameArea');
-    const containerRect = container.getBoundingClientRect();
-    
-    // 設置畫布大小以適應容器
-    const aspectRatio = 980 / 600; // 固定寬高比
-    let canvasWidth = containerRect.width;
-    let canvasHeight = containerRect.height;
-    
-    // 保持寬高比
-    if (canvasWidth / canvasHeight > aspectRatio) {
-        canvasWidth = canvasHeight * aspectRatio;
-    } else {
-        canvasHeight = canvasWidth / aspectRatio;
-    }
-    
-    // 設置畫布顯示大小
-    canvas.style.width = canvasWidth + 'px';
-    canvas.style.height = canvasHeight + 'px';
-    
-    // 設置畫布實際大小（用於繪製）
-    canvas.width = 980;
-    canvas.height = 600;
-    
-    // 啟用圖像平滑
+    // 舞台固定 1280x720 座標，整體等比縮放置中
+    const stage = document.getElementById('gameArea');
+    const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    if (canvas.width !== 1280) canvas.width = 1280;
+    if (canvas.height !== 720) canvas.height = 720;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';

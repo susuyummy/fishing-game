@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>fish renderer</title>
+<style>body{margin:0;background:#234;color:#fff;font:12px sans-serif} canvas{background:transparent}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head><body>
+<div id="log"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+const SIZE = 384;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(SIZE, SIZE);
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.body.appendChild(renderer.domElement);
+
+function makeScene() {
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xdff6ff, 0x203050, 1.6));
+    const key = new THREE.DirectionalLight(0xffffff, 2.6);
+    key.position.set(-2, 6, 3);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x9fe8ff, 1.6);
+    rim.position.set(3, 2, -4);
+    scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xfff0d0, 0.8);
+    fill.position.set(2, 3, 5);
+    scene.add(fill);
+    return scene;
+}
+
+async function load(file) {
+    if (file.endsWith('.glb')) {
+        const g = await new GLTFLoader().loadAsync('models/' + file);
+        return { root: g.scene, clips: g.animations };
+    }
+    const f = await new FBXLoader().loadAsync('models/' + file);
+    return { root: f, clips: f.animations };
+}
+
+// opts: { file, clip, yaw (rad, 讓頭朝 +X), pitch (相機俯角), frames, roll, flat }
+window.renderFish = async function (opts) {
+    const { root, clips } = await load(opts.file);
+    const scene = makeScene();
+    const holder = new THREE.Group();
+    holder.add(root);
+    scene.add(holder);
+    root.traverse(o => {
+        if (o.isMesh) {
+            o.frustumCulled = false;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.forEach(m => {
+                if (opts.flat && m.color) { m.flatShading = false; }
+                if ('roughness' in m) m.roughness = Math.min(m.roughness ?? 1, opts.rough ?? 0.45);
+                if ('metalness' in m) m.metalness = opts.metal ?? (m.metalness || 0);
+                m.needsUpdate = true;
+            });
+        }
+    });
+    root.rotation.y = opts.yaw || 0;
+    if (opts.rootRot) root.rotation.set(...opts.rootRot);
+
+    const mixer = new THREE.AnimationMixer(root);
+    let clip = null;
+    if (clips.length) {
+        clip = clips.find(c => opts.clip && c.name.toLowerCase().includes(opts.clip.toLowerCase())) || clips[0];
+        const action = mixer.clipAction(clip);
+        action.play();
+    }
+    mixer.setTime(0);
+    // 以第一格算出包圍框置中
+    const box = new THREE.Box3().setFromObject(root);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    root.position.sub(center);
+    const radius = Math.max(size.x, size.z, size.y) * 0.62 * (opts.zoom || 1);
+
+    const cam = new THREE.OrthographicCamera(-radius, radius, radius, -radius, 0.01, radius * 20);
+    const pitch = opts.pitch ?? 0.95; // 0 = 側視, PI/2 = 正俯視
+    const dist = radius * 6;
+    cam.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist);
+    cam.lookAt(0, 0, 0);
+
+    const frames = opts.frames || 12;
+    const dur = clip ? clip.duration : 1;
+    const strip = document.createElement('canvas');
+    strip.width = SIZE * frames;
+    strip.height = SIZE;
+    const sctx = strip.getContext('2d');
+    for (let i = 0; i < frames; i++) {
+        mixer.setTime((i / frames) * dur);
+        renderer.render(scene, cam);
+        sctx.drawImage(renderer.domElement, i * SIZE, 0);
+    }
+    const url = strip.toDataURL('image/png');
+    if (opts.save) await fetch('/save?name=' + opts.save, { method: 'POST', body: url });
+    return { clips: clips.map(c => c.name + ':' + c.duration.toFixed(2)), size: [size.x, size.y, size.z].map(v => +v.toFixed(2)), used: clip && clip.name };
+};
+window.ready = true;
+const params = new URLSearchParams(location.search);
+if (params.get('jobs')) {
+    const jobs = await (await fetch(params.get('jobs') + '?t=' + Date.now())).json();
+    const results = {};
+    for (const job of jobs) {
+        try { results[job.save || job.file] = await renderFish(job); }
+        catch (e) { results[job.save || job.file] = 'ERR ' + e.message; }
+    }
+    await fetch('/save?name=_results.json', { method: 'POST', body: JSON.stringify(results, null, 1) });
+}
+</script>
+</body></html>

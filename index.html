@@ -2,88 +2,145 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
-    <title>🎣 捕魚達人 - 完整版捕魚機遊戲</title>
-    <link rel="stylesheet" type="text/css" href="css/style.css?v=20260520-net-art">
+    <meta name="theme-color" content="#020b1f">
+    <title>深海寶藏 - HTML5 捕魚機</title>
+    <link rel="stylesheet" href="css/style.css?v=20261212-skin">
+    <link rel="stylesheet" href="css/effects.css?v=20261212-skin">
 </head>
 <body>
     <div id="gameContainer">
-        <div id="gameCabinet">
-            <div id="gameArea">
-                <canvas id="gameCanvas" width="980" height="600"></canvas>
-                
-                <!-- 遊戲UI -->
-                <div id="ui">
-                        <div id="scoreBoard">
-                            <div id="score">分數: <span id="scoreValue">10000</span></div>
-                            <div id="coins">金幣: <span id="coinsValue">1000</span></div>
-                        </div>
-                    </div>
+        <!-- 1280x720 固定座標的機台舞台，整體等比縮放 -->
+        <div id="gameArea">
+            <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+            <div id="hud">
+                <!-- 三階彩金 -->
+                <div id="jackpotBar">
+                    <div class="jp-plate jp-mini"><span class="jp-label">迷你彩金</span><span class="jp-value" id="jpMini">0</span></div>
+                    <div class="jp-plate jp-grand"><span class="jp-label">巨獎彩金</span><span class="jp-value" id="jpGrand">0</span></div>
+                    <div class="jp-plate jp-major"><span class="jp-label">大獎彩金</span><span class="jp-value" id="jpMajor">0</span></div>
                 </div>
 
-            <div id="sideConsole">
-                <!-- 賭注控制面板 -->
-                <div id="betPanel">
-                    <div id="betHeader">
-                        <h3>🎯 賭注設定</h3>
+                <!-- BOSS 血條 -->
+                <div id="bossBar" class="hidden">
+                    <div id="bossName">BOSS</div>
+                    <div class="boss-hp"><i id="bossHp"></i></div>
+                </div>
+
+                <!-- 選單 -->
+                <button id="menuBtn" class="img-btn" aria-label="選單"><img src="assets/images/ui/ic_menu.png" alt=""></button>
+                <div id="menuPanel" class="hidden">
+                    <button id="pauseBtn"><img src="assets/images/ui/ic_pause.png" alt=""><span>暫停</span></button>
+                    <button id="soundBtn"><img src="assets/images/ui/ic_sound.png" alt=""><span>音效：開</span></button>
+                    <button id="musicBtn"><img src="assets/images/ui/ic_music.png" alt=""><span>音樂：開</span></button>
+                    <button id="paytableBtn"><img src="assets/images/ui/ic_info.png" alt=""><span>魚種賠率</span></button>
+                    <button id="restartBtn"><img src="assets/images/ui/ic_restart.png" alt=""><span>重新開始</span></button>
+                </div>
+
+                <!-- 左側道具列、右側技能列（由 game.js 建立按鈕） -->
+                <div id="itemColumn" class="side-column left"></div>
+                <div id="skillColumn" class="side-column right">
+                    <button id="autoShootBtn" class="skill-btn auto-btn">
+                        <img src="assets/images/icons/crosshair.svg" alt="">
+                        <span class="lbl">自動鎖定</span>
+                        <span class="cost state">開</span>
+                    </button>
+                </div>
+
+                <!-- 其他座位（裝飾，等待加入） -->
+                <div class="seat seat-idle" style="left: 130px;">
+                    <div class="idle-turret"></div>
+                    <div class="seat-plate">等待加入</div>
+                </div>
+                <div class="seat seat-idle" style="left: 1120px;">
+                    <div class="idle-turret"></div>
+                    <div class="seat-plate">等待加入</div>
+                </div>
+
+                <!-- 玩家座位 -->
+                <div id="playerSeat">
+                    <button id="decreaseBet" class="bet-btn" aria-label="降低押注">−</button>
+                    <div id="betBadge">
+                        <label for="currentBet">押注</label>
+                        <input id="currentBet" type="number" inputmode="numeric" min="1" max="1000" step="1" value="5">
+                    </div>
+                    <button id="increaseBet" class="bet-btn" aria-label="提高押注">+</button>
+                    <div id="balancePlate">
+                        <img src="assets/images/fx/coin.png" alt="">
+                        <span id="coinsValue">1,000</span>
+                    </div>
+                    <!-- 舊版程式仍會寫入的欄位，保留但不顯示 -->
+                    <div class="sr-only">
+                        <span id="scoreValue">10000</span>
+                        <span id="damageValue">5</span>
                         <span id="attackStatus">可攻擊</span>
                     </div>
-                    <div id="betControls">
-                        <button id="decreaseBet" class="bet-btn">-</button>
-                        <div id="betInfo">
-                            <div id="betAmount">
-                                <label for="currentBet">賭注</label>
-                                <input id="currentBet" type="number" inputmode="numeric" min="1" max="1000" step="1" value="5">
-                            </div>
-                            <div id="damageInfo">
-                                <span>傷害: </span>
-                                <span id="damageValue">5</span>
-                            </div>
-                        </div>
-                        <button id="increaseBet" class="bet-btn">+</button>
+                </div>
+            </div>
+
+            <!-- 大獎演出 -->
+            <div id="bigWin" class="hidden">
+                <div class="bw-rays"></div>
+                <div class="bw-title" id="bigWinTitle">BIG WIN</div>
+                <div class="bw-sub" id="bigWinSub">大獎</div>
+                <div class="bw-amount" id="bigWinAmount">0</div>
+            </div>
+
+            <!-- BOSS 來襲 -->
+            <div id="bossWarning" class="hidden">
+                <div class="bw-stripe top"></div>
+                <div class="bw-text"><span class="warn-label">WARNING</span><span id="bossWarningName">BOSS 來襲</span></div>
+                <div class="bw-stripe bottom"></div>
+            </div>
+
+            <!-- 魚潮來襲 -->
+            <div id="tideBanner" class="hidden"><span>魚潮來襲</span></div>
+
+            <!-- 魚種賠率表 -->
+            <div id="paytable" class="modal hidden">
+                <div class="modal-box">
+                    <div class="ribbon"><span>魚種賠率</span></div>
+                    <div id="paytableGrid"></div>
+                    <button class="jelly-btn blue" id="paytableClose">關閉</button>
+                </div>
+            </div>
+
+            <!-- 遊戲結束 -->
+            <div id="gameOver" class="modal hidden">
+                <div class="modal-box" id="gameOverContent">
+                    <div class="ribbon"><span>金幣用完了</span></div>
+                    <p>最終分數：<span id="finalScore">0</span></p>
+                    <p>捕獲魚類：<span id="finalFishCount">0</span></p>
+                    <p>最高連擊：<span id="finalCombo">0</span></p>
+                    <button id="restartGameBtn" class="jelly-btn green">再玩一次</button>
+                </div>
+            </div>
+
+            <!-- 載入畫面 -->
+            <div id="loading">
+                <div id="loadingContent">
+                    <div class="logo">
+                        <span class="logo-main">深海寶藏</span>
+                        <span class="logo-sub">OCEAN TREASURE · 捕魚機</span>
                     </div>
+                    <div id="progressBar"><div id="progress"></div></div>
+                    <p id="loadingText">正在載入遊戲資源…</p>
+                    <button id="startBtn" class="jelly-btn green big hidden">開始遊戲</button>
                 </div>
-                
-                <div id="controls">
-                    <button id="autoShootBtn">雷射自動: 開</button>
-                    <button id="pauseBtn">暫停</button>
-                    <button id="restartBtn">重新開始</button>
-                </div>
-            </div>
-        </div>
-        
-        <!-- 遊戲結束畫面 -->
-        <div id="gameOver" class="hidden">
-            <div id="gameOverContent">
-                <h2>遊戲結束</h2>
-                <p>最終分數: <span id="finalScore">0</span></p>
-                <p>捕獲魚類: <span id="finalFishCount">0</span></p>
-                <p>最高連擊: <span id="finalCombo">0</span></p>
-                <button id="restartGameBtn">重新開始</button>
-            </div>
-        </div>
-        
-        <!-- 載入畫面 -->
-        <div id="loading">
-            <div id="loadingContent">
-                <h2>🎣 捕魚達人載入中...</h2>
-                <div id="progressBar">
-                    <div id="progress"></div>
-                </div>
-                <p>正在載入遊戲資源...</p>
             </div>
         </div>
     </div>
 
-    <!-- 遊戲腳本 -->
-    <script src="js/utils.js?v=20260520-net-art"></script>
-    <script src="js/fish.js?v=20260520-net-art"></script>
-    <script src="js/cannon.js?v=20260520-net-art"></script>
-    <script src="js/bullet.js?v=20260520-net-art"></script>
-    <script src="js/fishManager.js?v=20260520-net-art"></script>
-    <script src="js/game.js?v=20260520-net-art"></script>
-    <script src="js/main.js?v=20260520-net-art"></script>
+    <script src="js/utils.js?v=20261212-skin"></script>
+    <script src="js/fx.js?v=20261212-skin"></script>
+    <script src="js/fish.js?v=20261212-skin"></script>
+    <script src="js/cannon.js?v=20261212-skin"></script>
+    <script src="js/bullet.js?v=20261212-skin"></script>
+    <script src="js/fishManager.js?v=20261212-skin"></script>
+    <script src="js/game.js?v=20261212-skin"></script>
+    <script src="js/main.js?v=20261212-skin"></script>
 </body>
-</html> 
+</html>

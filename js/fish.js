@@ -81,7 +81,69 @@ class Fish {
         }
     }
 
+    setSwimPath(vx, vy, amp, freq, phase) {
+        this.swimPath = { vx, vy, amp, freq, phase, t: 0, entered: false };
+        this.vx = vx;
+        this.vy = vy;
+        this.angle = Utils.getAngle(0, 0, vx, vy);
+    }
+
+    updateSwimPath() {
+        const p = this.swimPath;
+        p.t++;
+        const speed = Math.hypot(p.vx, p.vy) || 1;
+        const nx = -p.vy / speed, ny = p.vx / speed;
+        const wave = Math.sin(p.t * p.freq + p.phase) * p.amp;
+        this.vx = p.vx + nx * wave;
+        this.vy = p.vy + ny * wave;
+        this.x += this.vx;
+        this.y += this.vy;
+        this.animationTime += 0.1;
+        // 轉向平滑
+        const target = Utils.getAngle(0, 0, this.vx, this.vy);
+        let diff = target - this.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.angle += diff * 0.15;
+
+        const pad = this.radius * 2 + 80;
+        const W = 1280, H = 720;
+        const inside = this.x > -10 && this.x < W + 10 && this.y > -10 && this.y < H + 10;
+        if (inside) p.entered = true;
+        const farOut = this.x < -pad || this.x > W + pad || this.y < -pad || this.y > H + pad;
+        if ((p.entered && farOut) || p.t > 6000) this.shouldRemove = true;
+    }
+
     update() {
+        if (this.hitFlash > 0) this.hitFlash--;
+        if (this.isInvulnerable && --this.invulnerabilityTimer <= 0) {
+            this.isInvulnerable = false;
+        }
+
+        if (this.swimPath && !this.isDead && !this.fleeing) {
+            if (this.isFrozen) {
+                this.freezeTimer -= 16;
+                if (this.freezeTimer <= 0) this.unfreeze();
+                return;
+            }
+            this.updateSwimPath();
+            return;
+        }
+
+        // 魚潮：被浪推出畫面 / 魚陣直線游過
+        if (this.fleeing || this.tideFish) {
+            if (this.fleeing) {
+                this.vx = Math.min(this.vx - 0.6, -2);
+                this.vy *= 0.9;
+            }
+            this.x += this.vx;
+            this.y += this.vy;
+            this.animationTime += this.fleeing ? 0.3 : 0.1;
+            this.angle = Utils.getAngle(0, 0, this.vx, this.vy);
+            if (this.x < -this.radius * 3 - 60 || this.x > 1280 + this.radius * 3 + 400) this.shouldRemove = true;
+            return;
+        }
+
         if (this.isDead) {
             this.updateDeathAnimation();
             return;
@@ -101,13 +163,6 @@ class Fish {
         this.swimCycle = Math.sin(this.animationTime * 2) * 0.1;
         this.movementTimer += 0.016; // 假設60fps
         
-        // 更新無敵時間
-        if (this.isInvulnerable) {
-            this.invulnerabilityTimer--;
-            if (this.invulnerabilityTimer <= 0) {
-                this.isInvulnerable = false;
-            }
-        }
 
         // 更新發光效果
         this.glowIntensity += this.glowDirection * 0.02;
@@ -231,13 +286,13 @@ class Fish {
 
     drawAlive(ctx) {
         ctx.translate(this.x, this.y);
+        if (typeof GameAssets !== 'undefined' && GameAssets.drawFish(ctx, this)) {
+            return;
+        }
         ctx.rotate(this.angle);
         ctx.scale(1 + this.swimCycle * 0.08, 1 - this.swimCycle * 0.03);
         
         // 受傷閃爍效果
-        if (this.isInvulnerable && this.invulnerabilityTimer % 10 < 5) {
-            ctx.globalAlpha = 0.5;
-        }
 
         if (typeof GameAssets !== 'undefined' && GameAssets.drawFish(ctx, this)) {
             return;
@@ -377,7 +432,8 @@ class Fish {
         } else {
             // 受傷但未死亡，進入短暫無敵狀態
             this.isInvulnerable = true;
-            this.invulnerabilityTimer = 5; // 大幅縮短無敵時間到約0.08秒
+            this.invulnerabilityTimer = 5;
+            this.hitFlash = 8; // 大幅縮短無敵時間到約0.08秒
             
             // 創建受傷效果
             const particles = Utils.createParticles(this.x, this.y, 3, this.color);

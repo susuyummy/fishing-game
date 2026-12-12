@@ -138,6 +138,11 @@ class FishingGame {
         this.comboTimer = 0;
         this.comboTimeLimit = 3000; // 3秒內要連續捕魚才算連擊
         
+        // 魚潮
+        this.tide = { next: Date.now() + 75000, phase: null, start: 0, sceneIndex: 0 };
+
+        if (typeof FX !== 'undefined') FX.attach(this);
+
         // 直接初始化
         this.init();
     }
@@ -203,7 +208,7 @@ class FishingGame {
     initializeGame() {
         // 初始化遊戲系統
         this.fishManager = new FishManager(this.canvas);
-        this.cannon = new Cannon(this.canvas.width / 2, this.canvas.height - 80);
+        this.cannon = new Cannon(this.canvas.width / 2, this.canvas.height - 40);
         this.bullets = [];
         this.particles = [];
         this.effects = [];
@@ -262,9 +267,8 @@ class FishingGame {
         document.addEventListener('keyup', (e) => this.handleKeyUp(e));
         
         // UI按鈕事件
-        document.getElementById('autoShootBtn').addEventListener('click', () => this.toggleAutoShoot());
-        document.getElementById('pauseBtn').addEventListener('click', () => this.togglePause());
-        document.getElementById('restartBtn').addEventListener('click', () => this.restart());
+        document.getElementById('autoShootBtn').addEventListener('click', () => { SFX.play('click'); this.toggleAutoShoot(); });
+        this.setupMenu();
         
         // 防止右鍵菜單
         this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -279,30 +283,23 @@ class FishingGame {
 
     showLoading() {
         this.gameState = 'loading';
-        let progress = 0;
-        
-        const loadingInterval = setInterval(() => {
-            progress += 2;
-            document.getElementById('progress').style.width = progress + '%';
-            
-            if (progress >= 100) {
-                clearInterval(loadingInterval);
-                setTimeout(() => {
-                    document.getElementById('loading').classList.add('hidden');
-                    
-                    // 確保賭注面板可見
-                    const betPanel = document.getElementById('betPanel');
-                    if (betPanel) {
-                        betPanel.style.display = 'block';
-                        betPanel.style.visibility = 'visible';
-                        betPanel.style.opacity = '1';
-                        console.log('載入完成後設置賭注面板可見');
-                    }
-                    
-                    this.startGame();
-                }, 500);
-            }
-        }, 50);
+        const progress = document.getElementById('progress');
+        const text = document.getElementById('loadingText');
+        const startBtn = document.getElementById('startBtn');
+        GameAssets.load(p => {
+            progress.style.width = Math.round(p * 100) + '%';
+        }).then(() => {
+            progress.style.width = '100%';
+            text.textContent = '點擊開始，祝您滿載而歸！';
+            startBtn.classList.remove('hidden');
+            startBtn.addEventListener('click', () => {
+                SFX.unlock();
+                SFX.startMusic();
+                SFX.play('chips', 0.6);
+                document.getElementById('loading').classList.add('hidden');
+                this.startGame();
+            }, { once: true });
+        });
     }
 
     startGame() {
@@ -346,6 +343,8 @@ class FishingGame {
 
         // 更新魚類管理器
         this.fishManager.update();
+        this.updateFishTide();
+        if (typeof FX !== 'undefined') FX.update();
 
         if (this.autoShoot) {
             this.updateAutoLaserMode(currentTime);
@@ -494,6 +493,87 @@ class FishingGame {
     }
 
     // 新增：更新連擊計時器
+    updateFishTide() {
+        const tide = this.tide;
+        if (!tide) return;
+        const now = Date.now();
+        if (!tide.phase) {
+            if (now >= tide.next && !this.fishManager.hasActiveBoss()) this.startFishTide();
+            return;
+        }
+        const elapsed = now - tide.start;
+        if (tide.phase === 'warn' && elapsed > 1800) {
+            tide.phase = 'sweep';
+            tide.start = now;
+            GameAssets.nextScene = SCENES[(tide.sceneIndex + 1) % SCENES.length];
+            GameAssets.sweepX = this.canvas.width + 160;
+            this.fishManager.fishes.forEach(f => { if (!f.isBoss) f.fleeing = true; });
+            if (this.autoLaserTarget?.fleeing) this.autoLaserTarget = null;
+            SFX.play('freeze', 0.5);
+        } else if (tide.phase === 'sweep') {
+            const p = Math.min(1, elapsed / 2600);
+            GameAssets.sweepX = this.canvas.width + 160 - p * (this.canvas.width + 320);
+            if (p >= 1) {
+                tide.sceneIndex = (tide.sceneIndex + 1) % SCENES.length;
+                GameAssets.setScene(SCENES[tide.sceneIndex]);
+                GameAssets.nextScene = null;
+                GameAssets.sweepX = null;
+                tide.phase = 'school';
+                tide.start = now;
+                this.spawnTideFormation();
+            }
+        } else if (tide.phase === 'school' && elapsed > 22000) {
+            tide.phase = null;
+            tide.next = now + Utils.randomInt(80000, 110000);
+            this.fishManager.spawnInterval = this.savedSpawnInterval || 70;
+            this.fishManager.suspendBoss = false;
+        }
+    }
+
+    startFishTide() {
+        this.tide.phase = 'warn';
+        this.tide.start = Date.now();
+        this.savedSpawnInterval = this.fishManager.spawnInterval;
+        this.fishManager.suspendBoss = true;
+        this.fishManager.spawnInterval = 99999;
+        FX.banner('tideBanner', 2000);
+        SFX.play('boss', 0.4);
+    }
+
+    spawnTideFormation() {
+        const W = this.canvas.width;
+        const H = this.canvas.height;
+        const add = (type, x, y, vx, vy = 0) => {
+            const fish = new Fish(x, y, type);
+            fish.tideFish = true;
+            fish.vx = vx;
+            fish.vy = vy;
+            fish.angle = Utils.getAngle(0, 0, vx, vy);
+            fish.animationTime = Math.random() * 6;
+            this.fishManager.fishes.push(fish);
+        };
+        const pattern = Utils.randomInt(0, 1);
+        if (pattern === 0) {
+            // 三列魚陣由右往左，中間一列大魚
+            for (let i = 0; i < 14; i++) {
+                add(0, W + 60 + i * 70, H * 0.2, -1.6);
+                add(1, W + 60 + i * 70, H * 0.68, -1.6);
+            }
+            for (let i = 0; i < 6; i++) add(i % 2 ? 3 : 7, W + 120 + i * 190, H * 0.44, -1.25);
+        } else {
+            // 兩個魚環包圍特殊魚，由左右兩側交錯游入
+            const ring = (cx, cy, vx, centerType, ringType) => {
+                add(centerType, cx, cy, vx);
+                for (let i = 0; i < 12; i++) {
+                    const a = i / 12 * Math.PI * 2;
+                    add(ringType, cx + Math.cos(a) * 110, cy + Math.sin(a) * 110, vx);
+                }
+            };
+            ring(W + 180, H * 0.3, -1.3, 8, 2);
+            ring(-180, H * 0.66, 1.3, 9, 1);
+        }
+    }
+
     updateComboTimer() {
         if (this.comboTimer > 0) {
             this.comboTimer -= 16; // 假設60FPS
@@ -510,6 +590,7 @@ class FishingGame {
             this.bossSystem.activeBoss = null;
         }
 
+        if (this.tide && this.tide.phase) return;
         if (now >= this.bossSystem.nextSpawnTime && !this.fishManager.hasActiveBoss()) {
             if (Math.random() > (GAME_CONFIG.BOSS_SYSTEM.SPAWN_CHANCE || 0.65)) {
                 this.scheduleNextBossSpawn(12000);
@@ -1401,131 +1482,36 @@ class FishingGame {
     }
 
     render() {
-        // 清除畫布
-        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        
-        // 儲存變換狀態
-        this.ctx.save();
-        
-        // 應用螢幕震動 - 已停用
-        // if (this.shakeIntensity > 0) {
-        //     const shakeX = (Math.random() - 0.5) * this.shakeIntensity;
-        //     const shakeY = (Math.random() - 0.5) * this.shakeIntensity;
-        //     this.ctx.translate(shakeX, shakeY);
-        // }
-        
-        // 繪製海洋背景
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.save();
+        if (typeof FX !== 'undefined' && FX.shake > 0.5) {
+            ctx.translate((Math.random() - 0.5) * FX.shake, (Math.random() - 0.5) * FX.shake);
+        }
+
         this.drawOceanBackground();
-        
-        // 繪製魚類
-        this.fishManager.draw(this.ctx);
-        
-        // 繪製子彈
-        this.bullets.forEach(bullet => bullet.draw(this.ctx));
-        
-        // 繪製炮台
-        this.cannon.draw(this.ctx);
-        
-        // 繪製粒子效果
-        Utils.drawParticles(this.ctx, this.particles);
-        
-        // 繪製特效
-        this.effects.forEach(effect => effect.draw(this.ctx));
-        
-        // 恢復變換狀態
-        this.ctx.restore();
-        
-        // 繪製UI覆蓋層
-        this.drawUIOverlay();
-        
-        // 繪製調試信息
+        this.fishManager.draw(ctx);
+        if (typeof FX !== 'undefined') {
+            FX.drawDying(ctx);
+            if (this.autoShoot && this.isLaserTargetValid(this.autoLaserTarget) && this.fishManager.fishes.includes(this.autoLaserTarget)) FX.drawLock(ctx, this.autoLaserTarget);
+        }
+        this.bullets.forEach(bullet => bullet.draw(ctx));
+        Utils.drawParticles(ctx, this.particles);
+        this.effects.forEach(effect => effect.draw(ctx));
+        this.cannon.draw(ctx);
+        ctx.restore();
+
+        if (typeof FX !== 'undefined') FX.drawOverlay(ctx);
+
         if (this.keys['KeyI']) {
             this.drawDebugInfo();
         }
     }
 
     drawOceanBackground() {
-        const hasImageBackground = typeof GameAssets !== 'undefined' && GameAssets.drawBackground(this.ctx, this.canvas);
-        if (hasImageBackground) {
-            const shade = this.ctx.createLinearGradient(0, 0, 0, this.canvas.height);
-            shade.addColorStop(0, 'rgba(0, 44, 90, 0.05)');
-            shade.addColorStop(0.72, 'rgba(0, 23, 85, 0.08)');
-            shade.addColorStop(1, 'rgba(0, 0, 38, 0.28)');
-            this.ctx.fillStyle = shade;
-            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-
-            this.drawBubbles();
-
-            const vignette = this.ctx.createRadialGradient(
-                this.canvas.width * 0.5,
-                this.canvas.height * 0.42,
-                120,
-                this.canvas.width * 0.5,
-                this.canvas.height * 0.5,
-                this.canvas.width * 0.76
-            );
-            vignette.addColorStop(0, 'rgba(255, 255, 255, 0)');
-            vignette.addColorStop(1, 'rgba(0, 8, 42, 0.28)');
-            this.ctx.fillStyle = vignette;
-            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-            return;
-        }
-
-        const gradient = this.ctx.createLinearGradient(0, 0, 0, this.canvas.height);
-        gradient.addColorStop(0, '#66D9FF');
-        gradient.addColorStop(0.32, '#1594D6');
-        gradient.addColorStop(0.72, '#0B4FAF');
-        gradient.addColorStop(1, '#07194F');
-        
-        this.ctx.fillStyle = gradient;
+        if (typeof GameAssets !== 'undefined' && GameAssets.drawBackground(this.ctx, this.canvas)) return;
+        this.ctx.fillStyle = '#05305f';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-
-        const time = Date.now() * 0.0005;
-        this.ctx.save();
-        this.ctx.globalCompositeOperation = 'screen';
-        for (let i = 0; i < 5; i++) {
-            const x = 90 + i * 210 + Math.sin(time + i) * 24;
-            const ray = this.ctx.createLinearGradient(x, 0, x + 110, this.canvas.height);
-            ray.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
-            ray.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
-            ray.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            this.ctx.fillStyle = ray;
-            this.ctx.beginPath();
-            this.ctx.moveTo(x, 0);
-            this.ctx.lineTo(x + 70, 0);
-            this.ctx.lineTo(x + 190, this.canvas.height);
-            this.ctx.lineTo(x - 35, this.canvas.height);
-            this.ctx.closePath();
-            this.ctx.fill();
-        }
-        this.ctx.restore();
-        
-        // 海底沙子
-        const sandGradient = this.ctx.createLinearGradient(0, this.canvas.height - 50, 0, this.canvas.height);
-        sandGradient.addColorStop(0, 'rgba(244, 211, 143, 0.15)');
-        sandGradient.addColorStop(1, 'rgba(244, 190, 112, 0.72)');
-        
-        this.ctx.fillStyle = sandGradient;
-        this.ctx.fillRect(0, this.canvas.height - 50, this.canvas.width, 50);
-
-        const vignette = this.ctx.createRadialGradient(
-            this.canvas.width * 0.5,
-            this.canvas.height * 0.42,
-            80,
-            this.canvas.width * 0.5,
-            this.canvas.height * 0.5,
-            this.canvas.width * 0.72
-        );
-        vignette.addColorStop(0, 'rgba(255, 255, 255, 0)');
-        vignette.addColorStop(1, 'rgba(0, 8, 42, 0.38)');
-        this.ctx.fillStyle = vignette;
-        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-        
-        // 水泡效果
-        this.drawBubbles();
-        
-        // 海草和珊瑚
-        this.drawSeaweedAndCoral();
     }
 
     drawBubbles() {
@@ -1593,40 +1579,6 @@ class FishingGame {
     }
 
     drawUIOverlay() {
-        // 重載進度條
-        if (this.cannon.isReloading) {
-            const progress = this.cannon.getReloadProgress();
-            const barWidth = 100;
-            const barHeight = 8;
-            const x = this.cannon.x - barWidth / 2;
-            const y = this.cannon.y + 50;
-            
-            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-            this.ctx.fillRect(x, y, barWidth, barHeight);
-            
-            this.ctx.fillStyle = '#FFD700';
-            this.ctx.fillRect(x, y, barWidth * progress, barHeight);
-            
-            this.ctx.strokeStyle = '#FFD700';
-            this.ctx.lineWidth = 1;
-            this.ctx.strokeRect(x, y, barWidth, barHeight);
-        }
-        
-        // 炮管熱度指示器
-        if (this.cannon.getHeatLevel() > 0) {
-            const heatLevel = this.cannon.getHeatLevel();
-            const barWidth = 80;
-            const barHeight = 6;
-            const x = this.cannon.x - barWidth / 2;
-            const y = this.cannon.y + 65;
-            
-            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-            this.ctx.fillRect(x, y, barWidth, barHeight);
-            
-            const heatColor = heatLevel > 0.7 ? '#FF0000' : heatLevel > 0.4 ? '#FF8000' : '#FFFF00';
-            this.ctx.fillStyle = heatColor;
-            this.ctx.fillRect(x, y, barWidth * heatLevel, barHeight);
-        }
     }
 
     drawDebugInfo() {
@@ -1657,10 +1609,18 @@ class FishingGame {
     }
 
     // 事件處理
-    handleMouseMove(e) {
+    toCanvasPoint(clientX, clientY) {
         const rect = this.canvas.getBoundingClientRect();
-        this.mouse.x = e.clientX - rect.left;
-        this.mouse.y = e.clientY - rect.top;
+        return {
+            x: (clientX - rect.left) * (this.canvas.width / rect.width),
+            y: (clientY - rect.top) * (this.canvas.height / rect.height)
+        };
+    }
+
+    handleMouseMove(e) {
+        const point = this.toCanvasPoint(e.clientX, e.clientY);
+        this.mouse.x = point.x;
+        this.mouse.y = point.y;
         
         if (this.gameState === 'playing') {
             this.cannon.setTarget(this.mouse.x, this.mouse.y);
@@ -1684,9 +1644,9 @@ class FishingGame {
     handleTouchStart(e) {
         e.preventDefault();
         const touch = e.touches[0];
-        const rect = this.canvas.getBoundingClientRect();
-        this.mouse.x = touch.clientX - rect.left;
-        this.mouse.y = touch.clientY - rect.top;
+        const point = this.toCanvasPoint(touch.clientX, touch.clientY);
+        this.mouse.x = point.x;
+        this.mouse.y = point.y;
         this.mouse.isDown = true;
         
         if (this.gameState === 'playing' && !this.isPaused) {
@@ -1698,9 +1658,9 @@ class FishingGame {
     handleTouchMove(e) {
         e.preventDefault();
         const touch = e.touches[0];
-        const rect = this.canvas.getBoundingClientRect();
-        this.mouse.x = touch.clientX - rect.left;
-        this.mouse.y = touch.clientY - rect.top;
+        const point = this.toCanvasPoint(touch.clientX, touch.clientY);
+        this.mouse.x = point.x;
+        this.mouse.y = point.y;
         
         if (this.gameState === 'playing') {
             this.cannon.setTarget(this.mouse.x, this.mouse.y);
@@ -1842,7 +1802,7 @@ class FishingGame {
     }
 
     isLaserTargetValid(fish) {
-        return !!fish && !fish.isDead && this.isFishInsideLaserView(fish);
+        return !!fish && !fish.isDead && !fish.fleeing && this.isFishInsideLaserView(fish);
     }
 
     acquireLaserTarget(mode = 'manual') {
@@ -2047,17 +2007,19 @@ class FishingGame {
     }
 
     updateAutoShootButton() {
-        const autoShootBtn = document.getElementById('autoShootBtn');
-        if (autoShootBtn) {
-            autoShootBtn.textContent = this.autoShoot ? '雷射自動: 開' : '雷射自動: 關';
-            autoShootBtn.classList.toggle('active', this.autoShoot);
-        }
+        const btn = document.getElementById('autoShootBtn');
+        if (!btn) return;
+        btn.classList.toggle('active', this.autoShoot);
+        const state = btn.querySelector('.state');
+        if (state) state.textContent = this.autoShoot ? '開' : '關';
     }
 
     togglePause() {
         if (this.gameState === 'playing') {
             this.isPaused = !this.isPaused;
-            document.getElementById('pauseBtn').textContent = this.isPaused ? '繼續' : '暫停';
+            const label = document.querySelector('#pauseBtn span');
+            if (label) label.textContent = this.isPaused ? '繼續' : '暫停';
+            document.getElementById('gameArea').classList.toggle('paused', this.isPaused);
         }
     }
 
@@ -2119,58 +2081,19 @@ class FishingGame {
 
     // 新增：顯示電擊傷害數字
     showLightningDamage(x, y, damage) {
-        const damageText = Utils.createElement('div', 'lightning-damage');
-        damageText.textContent = `-${damage}`;
-        damageText.style.left = (x - 10) + 'px';
-        damageText.style.top = (y - 10) + 'px';
-        document.getElementById('gameArea').appendChild(damageText);
-        
-        setTimeout(() => {
-            Utils.removeElement(damageText);
-        }, 800);
+        SFX.play('hit', 0.25);
     }
 
     // 新增：顯示金幣獎勵
     showCoinReward(x, y, coins) {
-        const coinText = Utils.createElement('div', 'coin-reward');
-        coinText.textContent = `+${coins}`;
-        coinText.style.position = 'absolute';
-        coinText.style.left = x + 'px';
-        coinText.style.top = y + 'px';
-        coinText.style.color = '#FFD700';
-        coinText.style.fontWeight = 'bold';
-        coinText.style.fontSize = '14px';
-        coinText.style.pointerEvents = 'none';
-        coinText.style.zIndex = '100';
-        coinText.style.animation = 'coinFloat 1s ease-out forwards';
-        
-        document.getElementById('gameArea').appendChild(coinText);
-        
-        setTimeout(() => {
-            Utils.removeElement(coinText);
-        }, 1000);
+        if (typeof FX !== 'undefined') FX.reward(x, y, coins);
     }
 
     // 新增：顯示金幣不足提示
     showInsufficientCoins() {
-        const warning = Utils.createElement('div', 'insufficient-coins');
-        warning.textContent = '金幣不足！';
-        warning.style.position = 'absolute';
-        warning.style.left = '50%';
-        warning.style.top = '50%';
-        warning.style.transform = 'translate(-50%, -50%)';
-        warning.style.color = '#FF4444';
-        warning.style.fontSize = '24px';
-        warning.style.fontWeight = 'bold';
-        warning.style.pointerEvents = 'none';
-        warning.style.zIndex = '200';
-        warning.style.animation = 'warningFlash 1s ease-out forwards';
-        
-        document.getElementById('gameArea').appendChild(warning);
-        
-        setTimeout(() => {
-            Utils.removeElement(warning);
-        }, 1000);
+        if (this._lastNoCoinMsg && Date.now() - this._lastNoCoinMsg < 1500) return;
+        this._lastNoCoinMsg = Date.now();
+        this.showMessage('金幣不足！請降低押注', 1500);
     }
 
     // 新增：設置賭注
@@ -2211,10 +2134,17 @@ class FishingGame {
     restart() {
         document.getElementById('gameOver').classList.add('hidden');
         this.initializeGame();
+        this.displayCoins = this.coins;
+        this.tide = { next: Date.now() + 75000, phase: null, start: 0, sceneIndex: 0 };
+        GameAssets.setScene(SCENES[0]);
+        GameAssets.nextScene = null;
+        GameAssets.sweepX = null;
         this.gameState = 'playing';
         this.isPaused = false;
         
-        document.getElementById('pauseBtn').textContent = '暫停';
+        const pauseLabel = document.querySelector('#pauseBtn span');
+        if (pauseLabel) pauseLabel.textContent = '暫停';
+        document.getElementById('gameArea').classList.remove('paused');
     }
 
     // 公開方法
@@ -2248,182 +2178,109 @@ class FishingGame {
         this.updateUI();
     }
     
-    getActionDock() {
-        let dock = document.getElementById('actionDock');
-        if (dock) return dock;
+    setupMenu() {
+        const menu = document.getElementById('menuPanel');
+        const closeMenu = () => menu.classList.add('hidden');
+        document.getElementById('menuBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            SFX.play('click');
+            menu.classList.toggle('hidden');
+        });
+        document.addEventListener('click', (e) => {
+            if (!menu.contains(e.target)) closeMenu();
+        });
+        document.getElementById('pauseBtn').addEventListener('click', () => { this.togglePause(); closeMenu(); });
+        document.getElementById('restartBtn').addEventListener('click', () => { this.restart(); closeMenu(); });
+        const soundBtn = document.getElementById('soundBtn');
+        soundBtn.addEventListener('click', () => {
+            SFX.enabled = !SFX.enabled;
+            soundBtn.querySelector('span').textContent = SFX.enabled ? '音效：開' : '音效：關';
+            soundBtn.querySelector('img').src = `assets/images/ui/${SFX.enabled ? 'ic_sound' : 'ic_sound_off'}.png`;
+        });
+        const musicBtn = document.getElementById('musicBtn');
+        musicBtn.addEventListener('click', () => {
+            SFX.setMusic(!SFX.musicEnabled);
+            musicBtn.querySelector('span').textContent = SFX.musicEnabled ? '音樂：開' : '音樂：關';
+        });
+        const paytable = document.getElementById('paytable');
+        document.getElementById('paytableBtn').addEventListener('click', () => {
+            closeMenu();
+            this.renderPaytable();
+            paytable.classList.remove('hidden');
+        });
+        document.getElementById('paytableClose').addEventListener('click', () => paytable.classList.add('hidden'));
+    }
 
-        dock = document.createElement('div');
-        dock.id = 'actionDock';
-        dock.className = 'action-dock';
-
-        const sideConsole = document.getElementById('sideConsole');
-        const controls = document.getElementById('controls');
-        if (sideConsole) {
-            sideConsole.insertBefore(dock, controls || null);
-        } else {
-            document.body.appendChild(dock);
-        }
-
-        return dock;
+    renderPaytable() {
+        const grid = document.getElementById('paytableGrid');
+        if (!grid || grid.childElementCount) return;
+        const specialText = { explosion: '擊殺時爆炸，波及周圍', freeze: '擊殺時冰凍全場', multiplier: '擊殺後得分加倍', boss: '大型魚', jackpot: '有機會觸發彩金' };
+        const thumb = (sprite, gold, ice) => {
+            const strip = GameAssets.sprites[sprite]?.R;
+            const ratio = strip ? strip.fw / strip.fh : 2;
+            const w = Math.min(130, 70 * ratio);
+            const h = w / ratio;
+            return `<div class="pay-img"><div class="pay-sprite${gold ? ' gold' : ''}${ice ? ' ice' : ''}" style="width:${w}px;height:${h}px;background-image:url('assets/images/fish3d/${sprite}.png')"></div></div>`;
+        };
+        GameAssets.paytableRows().forEach(row => {
+            const card = document.createElement('div');
+            card.className = 'pay-card' + (row.gold ? ' gold' : '');
+            card.innerHTML = `
+                ${thumb(row.sprite, row.gold, row.ice)}
+                <div class="pay-name">${row.name}</div>
+                <div class="pay-value">約 ${Utils.formatNumber(row.value)} 金幣</div>
+                ${row.special ? `<div class="pay-note">${specialText[row.special] || ''}</div>` : ''}`;
+            grid.appendChild(card);
+        });
+        const bosses = [['魔鬼魟王', 'manta', false], ['深海巨鯨', 'whale', false], ['黃金鯊王', 'shark', true]];
+        bosses.forEach(([name, sprite, gold]) => {
+            const card = document.createElement('div');
+            card.className = 'pay-card boss';
+            card.innerHTML = `${thumb(sprite, gold, false)}
+                <div class="pay-name">${name}</div><div class="pay-value">BOSS · 高額獎金</div>`;
+            grid.appendChild(card);
+        });
     }
 
     createSkillButtons() {
-        console.log('創建技能按鈕，檢查GAME_CONFIG:', typeof GAME_CONFIG, GAME_CONFIG?.SPECIAL_SKILLS);
-        
-        const skillPanel = document.createElement('div');
-        skillPanel.id = 'skillPanel';
-        skillPanel.className = 'skill-panel';
-        
-        // 檢查GAME_CONFIG是否已加載
-        if (!GAME_CONFIG || !GAME_CONFIG.SPECIAL_SKILLS) {
-            console.warn('GAME_CONFIG.SPECIAL_SKILLS 未加載，使用默認值');
-            skillPanel.innerHTML = `
-                <h3>特殊技能</h3>
-                <button id="freezeBtn" class="skill-btn" data-skill="freeze">
-                    ❄️ 冰凍 (50金)
-                </button>
-                <button id="bombBtn" class="skill-btn" data-skill="bomb">
-                    💣 爆彈 (100金)
-                </button>
-                <button id="laserBtn" class="skill-btn" data-skill="laser">
-                    🔥 雷射 (200金)
-                </button>
-                <button id="netBtn" class="skill-btn" data-skill="net">
-                    🕸️ 捕魚網 (150金)
-                </button>
-            `;
-        } else {
-            const freezeCost = GAME_CONFIG.SPECIAL_SKILLS.FREEZE?.cost || 50;
-            const bombCost = GAME_CONFIG.SPECIAL_SKILLS.BOMB?.cost || 100;
-            const laserCost = GAME_CONFIG.SPECIAL_SKILLS.LASER?.cost || 200;
-            const netCost = GAME_CONFIG.SPECIAL_SKILLS.NET?.cost || 150;
-            
-            console.log('技能配置:', {
-                freezeCost,
-                bombCost,
-                laserCost,
-                netCost
-            });
-            
-            skillPanel.innerHTML = `
-                <h3>特殊技能</h3>
-                <button id="freezeBtn" class="skill-btn" data-skill="freeze">
-                    ❄️ 冰凍 (${freezeCost}金)
-                </button>
-                <button id="bombBtn" class="skill-btn" data-skill="bomb">
-                    💣 爆彈 (${bombCost}金)
-                </button>
-                <button id="laserBtn" class="skill-btn" data-skill="laser">
-                    🔥 雷射 (${laserCost}金)
-                </button>
-                <button id="netBtn" class="skill-btn" data-skill="net">
-                    🕸️ 捕魚網 (${netCost}金)
-                </button>
-            `;
-        }
-        
-        this.getActionDock().appendChild(skillPanel);
-        console.log('技能面板已添加到DOM，元素:', skillPanel);
-        console.log('技能面板位置和樣式:', {
-            position: getComputedStyle(skillPanel).position,
-            top: getComputedStyle(skillPanel).top,
-            left: getComputedStyle(skillPanel).left,
-            display: getComputedStyle(skillPanel).display,
-            visibility: getComputedStyle(skillPanel).visibility,
-            zIndex: getComputedStyle(skillPanel).zIndex
+        const column = document.getElementById('skillColumn');
+        const skills = [
+            ['freeze', 'FREEZE', '冰凍', 'snowflake-2'],
+            ['bomb', 'BOMB', '炸彈', 'cluster-bomb'],
+            ['laser', 'LASER', '雷射砲', 'laser-blast'],
+            ['net', 'NET', '捕魚網', 'fishing-net']
+        ];
+        skills.forEach(([key, cfgKey, label, icon]) => {
+            const cost = GAME_CONFIG.SPECIAL_SKILLS[cfgKey]?.cost || 0;
+            const btn = document.createElement('button');
+            btn.id = `${key}Btn`;
+            btn.className = 'skill-btn';
+            btn.dataset.skill = key;
+            btn.title = GAME_CONFIG.SPECIAL_SKILLS[cfgKey]?.description || label;
+            btn.innerHTML = `<img src="assets/images/icons/${icon}.svg" alt=""><span class="lbl">${label}</span><span class="cost">${cost}</span><i class="cd"></i>`;
+            btn.addEventListener('click', () => { SFX.play('click'); this.useSkill(key); });
+            column.appendChild(btn);
         });
-        
-        // 綁定事件
-        document.querySelectorAll('.skill-btn').forEach(btn => {
-            console.log('為技能按鈕綁定事件:', btn.id, btn.dataset.skill);
-            btn.addEventListener('click', (e) => {
-                console.log('技能按鈕被點擊:', e.target.dataset.skill);
-                const skill = e.target.dataset.skill;
-                this.useSkill(skill);
-            });
-        });
-        
-        console.log('技能按鈕創建完成，總共創建了', document.querySelectorAll('.skill-btn').length, '個按鈕');
-        
-        skillPanel.style.display = 'block';
-        skillPanel.style.visibility = 'visible';
-        skillPanel.style.opacity = '1';
     }
     
     createItemButtons() {
-        console.log('創建道具按鈕，檢查GAME_CONFIG:', typeof GAME_CONFIG, GAME_CONFIG?.ITEMS);
-        
-        const itemPanel = document.createElement('div');
-        itemPanel.id = 'itemPanel';
-        itemPanel.className = 'item-panel';
-        
-        // 檢查GAME_CONFIG是否已加載
-        if (!GAME_CONFIG || !GAME_CONFIG.ITEMS) {
-            console.warn('GAME_CONFIG.ITEMS 未加載，使用默認值');
-            itemPanel.innerHTML = `
-                <h3>道具</h3>
-                <button id="doubleScoreBtn" class="item-btn" data-item="doubleScore">
-                    ⭐ 雙倍得分 (80金)
-                </button>
-                <button id="luckyShotBtn" class="item-btn" data-item="luckyShot">
-                    🍀 幸運一擊 (120金)
-                </button>
-                <button id="rapidFireBtn" class="item-btn" data-item="rapidFire">
-                    🔫 連發模式 (60金)
-                </button>
-            `;
-        } else {
-            // 安全地獲取道具配置
-            const doubleScoreCost = GAME_CONFIG.ITEMS.DOUBLE_SCORE?.cost || 80;
-            const luckyShotCost = GAME_CONFIG.ITEMS.LUCKY_SHOT?.cost || 120;
-            const rapidFireCost = GAME_CONFIG.ITEMS.RAPID_FIRE?.cost || 60;
-            
-            console.log('道具配置:', {
-                doubleScoreCost,
-                luckyShotCost,
-                rapidFireCost
-            });
-            
-            itemPanel.innerHTML = `
-                <h3>道具</h3>
-                <button id="doubleScoreBtn" class="item-btn" data-item="doubleScore">
-                    ⭐ 雙倍得分 (${doubleScoreCost}金)
-                </button>
-                <button id="luckyShotBtn" class="item-btn" data-item="luckyShot">
-                    🍀 幸運一擊 (${luckyShotCost}金)
-                </button>
-                <button id="rapidFireBtn" class="item-btn" data-item="rapidFire">
-                    🔫 連發模式 (${rapidFireCost}金)
-                </button>
-            `;
-        }
-        
-        this.getActionDock().appendChild(itemPanel);
-        console.log('道具面板已添加到DOM，元素:', itemPanel);
-        console.log('道具面板位置和樣式:', {
-            position: getComputedStyle(itemPanel).position,
-            top: getComputedStyle(itemPanel).top,
-            left: getComputedStyle(itemPanel).left,
-            display: getComputedStyle(itemPanel).display,
-            visibility: getComputedStyle(itemPanel).visibility,
-            zIndex: getComputedStyle(itemPanel).zIndex
+        const column = document.getElementById('itemColumn');
+        const items = [
+            ['doubleScore', 'DOUBLE_SCORE', '雙倍', 'two-coins'],
+            ['luckyShot', 'LUCKY_SHOT', '幸運', 'clover'],
+            ['rapidFire', 'RAPID_FIRE', '連發', 'bullets']
+        ];
+        items.forEach(([key, cfgKey, label, icon]) => {
+            const cost = GAME_CONFIG.ITEMS[cfgKey]?.cost || 0;
+            const btn = document.createElement('button');
+            btn.id = `${key}Btn`;
+            btn.className = 'item-btn';
+            btn.dataset.item = key;
+            btn.title = GAME_CONFIG.ITEMS[cfgKey]?.description || label;
+            btn.innerHTML = `<img src="assets/images/icons/${icon}.svg" alt=""><span class="lbl">${label}</span><span class="cost">${cost}</span><i class="cd"></i>`;
+            btn.addEventListener('click', () => { SFX.play('click'); this.useItem(key); });
+            column.appendChild(btn);
         });
-        
-        // 綁定事件
-        document.querySelectorAll('.item-btn').forEach(btn => {
-            console.log('為按鈕綁定事件:', btn.id, btn.dataset.item);
-            btn.addEventListener('click', (e) => {
-                console.log('按鈕被點擊:', e.target.dataset.item);
-                const item = e.target.dataset.item;
-                this.useItem(item);
-            });
-        });
-        
-        console.log('道具按鈕創建完成，總共創建了', document.querySelectorAll('.item-btn').length, '個按鈕');
-        
-        itemPanel.style.display = 'block';
-        itemPanel.style.visibility = 'visible';
-        itemPanel.style.opacity = '1';
     }
     
     // 新增：使用技能
@@ -2732,7 +2589,7 @@ class FishingGame {
         this.bossSystem.bossHealth = bossType.health;
         this.bossSystem.maxBossHealth = bossType.health;
         
-        this.showMessage(`🚨 ${bossType.name} 出現了！`);
+        if (typeof FX !== 'undefined') FX.bossWarning(bossType.name);
         
         this.scheduleNextBossSpawn();
     }
@@ -2750,7 +2607,10 @@ class FishingGame {
             this.coins += winAmount;
             this.jackpot.lastWin = winAmount;
             
-            this.showMessage(`🎉 彩金中獎！獲得 ${winAmount} 金幣！`);
+            if (typeof FX !== 'undefined') {
+                const tgt = FX.balanceTarget();
+                FX.reward(tgt.x, tgt.y - 140, winAmount, { big: true, title: ['JACKPOT', '彩金大獎'] });
+            }
             
             // 重置彩金獎池
             this.jackpot.amount = jackpotConfig.BASE_AMOUNT;
@@ -2763,16 +2623,14 @@ class FishingGame {
     
     // 新增：顯示消息
     showMessage(message, duration = 2000) {
+        const stage = document.getElementById('gameArea') || document.body;
+        stage.querySelectorAll('.game-message').forEach(el => el.remove());
         const messageDiv = document.createElement('div');
         messageDiv.className = 'game-message';
         messageDiv.textContent = message;
-        document.body.appendChild(messageDiv);
-        
-        setTimeout(() => {
-            if (messageDiv.parentNode) {
-                messageDiv.parentNode.removeChild(messageDiv);
-            }
-        }, duration);
+        messageDiv.style.animationDuration = `${duration}ms`;
+        stage.appendChild(messageDiv);
+        setTimeout(() => messageDiv.remove(), duration);
     }
     
     // 新增：處理魚類被捕獲
@@ -2806,6 +2664,7 @@ class FishingGame {
         if (!options.coinsAlreadyAdded) {
             this.coins += coinReward;
             this.totalWinAmount += coinReward;
+            if (coinReward > 0 && typeof FX !== 'undefined') FX.reward(fish.x, fish.y, coinReward);
         }
         
         // 更新統計
@@ -2821,9 +2680,7 @@ class FishingGame {
             this.fishManager.removeFish(fish);
         }
         
-        // 創建得分效果
-        Utils.createScoreFloat(fish.x, fish.y, score);
-        
+ 
         // 創建粒子效果
         const particles = Utils.createParticles(fish.x, fish.y, 8, fish.color);
         this.particles.push(...particles);
@@ -2865,177 +2722,103 @@ class FishingGame {
             case 'jackpot':
                 // 彩金效果
                 this.coins += effect.amount;
-                this.showMessage(`🎰 彩金獎勵：${effect.amount} 金幣！`);
+                if (typeof FX !== 'undefined') FX.reward(fish.x, fish.y, effect.amount, { big: true, title: ['JACKPOT', '彩金獎勵'] });
                 break;
         }
     }
     
     // 重寫：更新UI方法，包含新功能
     updateUI() {
-        // 更新基本信息 - 支援兩種UI佈局
-        const scoreElement = document.getElementById('scoreValue') || document.getElementById('score');
-        const coinsElement = document.getElementById('coinsValue') || document.getElementById('coins');
-        const betElement = document.getElementById('currentBet') || document.getElementById('betValue');
-        
-        if (scoreElement) scoreElement.textContent = Utils.formatNumber(this.score);
-        if (coinsElement) coinsElement.textContent = Utils.formatNumber(this.coins);
-        if (betElement) {
-            if (betElement.tagName === 'INPUT') {
-                if (document.activeElement !== betElement) {
-                    betElement.value = this.currentBet;
-                }
-            } else {
-                betElement.textContent = this.currentBet;
-            }
+        const setText = (id, value) => {
+            const el = document.getElementById(id);
+            if (el && el.textContent !== value) el.textContent = value;
+        };
+        // 金幣餘額做滾動顯示
+        if (this.displayCoins === undefined || Math.abs(this.displayCoins - this.coins) > 1e6) this.displayCoins = this.coins;
+        const diff = this.coins - this.displayCoins;
+        this.displayCoins += Math.abs(diff) < 1 ? diff : diff * 0.18;
+        setText('coinsValue', Utils.formatNumber(Math.round(this.displayCoins)));
+        setText('scoreValue', String(this.score));
+        setText('damageValue', String(Math.ceil(this.getLaserDamage(this.autoShoot ? 'auto' : 'manual'))));
+
+        const betInput = document.getElementById('currentBet');
+        if (betInput && document.activeElement !== betInput && Number(betInput.value) !== this.currentBet) {
+            betInput.value = this.currentBet;
         }
-        
-        // 更新其他舊版本UI元素
-        const damageValue = document.getElementById('damageValue');
-        const decreaseBetBtn = document.getElementById('decreaseBet');
-        const increaseBetBtn = document.getElementById('increaseBet');
-        const attackStatus = document.getElementById('attackStatus');
-        
-        if (damageValue) {
-            damageValue.textContent = Math.ceil(this.getLaserDamage(this.autoShoot ? 'auto' : 'manual'));
-        }
-        
-        // 更新賭注按鈕狀態
-        if (decreaseBetBtn && increaseBetBtn) {
-            const minBet = (GAME_CONFIG && GAME_CONFIG.BET_SYSTEM) ? GAME_CONFIG.BET_SYSTEM.MIN_BET : 1;
-            const maxBet = (GAME_CONFIG && GAME_CONFIG.BET_SYSTEM) ? GAME_CONFIG.BET_SYSTEM.MAX_BET : 100;
-            
-            decreaseBetBtn.disabled = this.currentBet <= minBet;
-            increaseBetBtn.disabled = this.currentBet >= maxBet;
-        }
-        
-        // 檢查是否有足夠金幣進行下次攻擊
-        if (attackStatus) {
-            const canAttack = this.coins >= this.currentBet;
-            attackStatus.textContent = canAttack ? '可攻擊' : '金幣不足';
-            attackStatus.style.color = canAttack ? '#00FF00' : '#FF4444';
-        }
-        
+        const minBet = GAME_CONFIG.BET_SYSTEM?.MIN_BET || 1;
+        const maxBet = GAME_CONFIG.BET_SYSTEM?.MAX_BET || 1000;
+        const dec = document.getElementById('decreaseBet');
+        const inc = document.getElementById('increaseBet');
+        if (dec) dec.disabled = this.currentBet <= minBet;
+        if (inc) inc.disabled = this.currentBet >= maxBet;
+        document.getElementById('playerSeat')?.classList.toggle('broke', this.coins < this.currentBet);
+
         this.updateAutoShootButton();
-        
-        // 更新技能按鈕狀態
-        const skillButtons = {
-            'freeze': 'freezeBtn',
-            'bomb': 'bombBtn',
-            'laser': 'laserBtn',
-            'net': 'netBtn'
-        };
-        
-        Object.keys(this.skills).forEach(skillName => {
-            const btnId = skillButtons[skillName];
-            const btn = document.getElementById(btnId);
-            if (btn) {
-                const skill = this.skills[skillName];
-                const config = GAME_CONFIG?.SPECIAL_SKILLS?.[skillName.toUpperCase()];
-                
-                if (skill.cooldown > 0) {
-                    btn.disabled = true;
-                    btn.className = 'skill-btn cooling';
-                    const originalText = btn.getAttribute('data-original-text') || btn.textContent.split('(')[0];
-                    btn.textContent = `${originalText}(${Math.ceil(skill.cooldown / 1000)}s)`;
-                } else if (config && config.cost && this.coins < config.cost) {
-                    btn.disabled = true;
-                    btn.className = 'skill-btn';
-                    // 恢復原始文本
-                    if (!btn.getAttribute('data-original-text')) {
-                        btn.setAttribute('data-original-text', btn.textContent.split('(')[0]);
-                    }
-                    const originalText = btn.getAttribute('data-original-text');
-                    btn.textContent = `${originalText}(${config.cost}金)`;
-                } else if (config && config.cost) {
-                    btn.disabled = false;
-                    btn.className = 'skill-btn';
-                    // 恢復原始文本
-                    if (!btn.getAttribute('data-original-text')) {
-                        btn.setAttribute('data-original-text', btn.textContent.split('(')[0]);
-                    }
-                    const originalText = btn.getAttribute('data-original-text');
-                    btn.textContent = `${originalText}(${config.cost}金)`;
-                } else {
-                    // 如果沒有配置，保持按鈕原樣
-                    btn.disabled = false;
-                    btn.className = 'skill-btn';
-                }
+
+        const cfgKeys = { freeze: 'FREEZE', bomb: 'BOMB', laser: 'LASER', net: 'NET' };
+        Object.keys(this.skills).forEach(name => {
+            const btn = document.getElementById(`${name}Btn`);
+            if (!btn) return;
+            const skill = this.skills[name];
+            const config = GAME_CONFIG.SPECIAL_SKILLS[cfgKeys[name]] || {};
+            const cooling = skill.cooldown > 0;
+            btn.disabled = cooling || (config.cost && this.coins < config.cost);
+            btn.classList.toggle('cooling', cooling);
+            const cd = btn.querySelector('.cd');
+            if (cd) {
+                const pct = cooling ? Math.min(100, skill.cooldown / (skill.maxCooldown || 1) * 100) : 0;
+                cd.style.height = pct + '%';
+                cd.textContent = cooling ? Math.ceil(skill.cooldown / 1000) : '';
             }
         });
-        
-        // 更新道具按鈕狀態
-        const itemButtons = {
-            'doubleScore': 'doubleScoreBtn',
-            'luckyShot': 'luckyShotBtn', 
-            'rapidFire': 'rapidFireBtn'
-        };
-        
-        Object.keys(this.items).forEach(itemName => {
-            const btnId = itemButtons[itemName];
-            const btn = document.getElementById(btnId);
-            if (btn) {
-                const item = this.items[itemName];
-                const configKey = {
-                    doubleScore: 'DOUBLE_SCORE',
-                    luckyShot: 'LUCKY_SHOT',
-                    rapidFire: 'RAPID_FIRE'
-                }[itemName] || itemName.toUpperCase();
-                const config = GAME_CONFIG?.ITEMS?.[configKey];
-                
-                if (item.active) {
-                    btn.className = 'item-btn active';
-                    if (item.duration > 0) {
-                        const originalText = btn.getAttribute('data-original-text') || btn.textContent.split('(')[0];
-                        btn.textContent = `${originalText}(${Math.ceil(item.duration / 1000)}s)`;
-                    } else if (item.uses > 0) {
-                        const originalText = btn.getAttribute('data-original-text') || btn.textContent.split('(')[0];
-                        btn.textContent = `${originalText}(${item.uses}次)`;
-                    }
-                } else if (config && config.cost && this.coins < config.cost) {
-                    btn.disabled = true;
-                    btn.className = 'item-btn';
-                    // 恢復原始文本
-                    if (!btn.getAttribute('data-original-text')) {
-                        btn.setAttribute('data-original-text', btn.textContent.split('(')[0]);
-                    }
-                    const originalText = btn.getAttribute('data-original-text');
-                    btn.textContent = `${originalText}(${config.cost}金)`;
-                } else if (config && config.cost) {
-                    btn.disabled = false;
-                    btn.className = 'item-btn';
-                    // 恢復原始文本
-                    if (!btn.getAttribute('data-original-text')) {
-                        btn.setAttribute('data-original-text', btn.textContent.split('(')[0]);
-                    }
-                    const originalText = btn.getAttribute('data-original-text');
-                    btn.textContent = `${originalText}(${config.cost}金)`;
-                } else {
-                    // 如果沒有配置，保持按鈕原樣
-                    btn.disabled = false;
-                    btn.className = 'item-btn';
-                }
+
+        const itemCfg = { doubleScore: 'DOUBLE_SCORE', luckyShot: 'LUCKY_SHOT', rapidFire: 'RAPID_FIRE' };
+        Object.keys(this.items).forEach(name => {
+            const btn = document.getElementById(`${name}Btn`);
+            if (!btn) return;
+            const item = this.items[name];
+            const config = GAME_CONFIG.ITEMS[itemCfg[name]] || {};
+            btn.classList.toggle('active', !!item.active);
+            btn.disabled = !item.active && config.cost && this.coins < config.cost;
+            const cost = btn.querySelector('.cost');
+            if (cost) {
+                const text = item.active
+                    ? (item.duration > 0 ? `${Math.ceil(item.duration / 1000)}s` : item.uses > 0 ? `${item.uses}次` : '')
+                    : String(config.cost || '');
+                if (cost.textContent !== text) cost.textContent = text;
             }
         });
-        
-        // 更新彩金顯示
+
         this.updateJackpotDisplay();
-        
-        // 更新連擊顯示
-        this.updateComboDisplay();
-        
+        this.updateBossBar();
+    }
+
+    updateBossBar() {
+        const bar = document.getElementById('bossBar');
+        if (!bar) return;
+        const boss = this.fishManager?.fishes.find(f => f.isBoss && !f.isDead && !f.fleeing);
+        bar.classList.toggle('hidden', !boss);
+        if (boss) {
+            const name = document.getElementById('bossName');
+            if (name.textContent !== boss.name) name.textContent = boss.name;
+            document.getElementById('bossHp').style.width = Math.max(0, boss.health / boss.maxHealth * 100) + '%';
+        }
     }
     
     // 新增：更新彩金顯示
     updateJackpotDisplay() {
-        let jackpotDisplay = document.getElementById('jackpotDisplay');
-        if (!jackpotDisplay) {
-            jackpotDisplay = document.createElement('div');
-            jackpotDisplay.id = 'jackpotDisplay';
-            jackpotDisplay.className = 'jackpot-display';
-            document.body.appendChild(jackpotDisplay);
-        }
-        
-        jackpotDisplay.textContent = `🎰 彩金: ${Utils.formatNumber(this.jackpot.amount)}`;
+        const grand = this.jackpot.amount;
+        const targets = { jpMini: grand * 0.035 + 200, jpMajor: grand * 0.18 + 1000, jpGrand: grand };
+        this.jpDisplay = this.jpDisplay || {};
+        Object.entries(targets).forEach(([id, value]) => {
+            const shown = this.jpDisplay[id] ?? value;
+            // 彩金數字持續跳動，往目標值靠攏
+            const next = shown + Math.max(0.37, (value - shown) * 0.08);
+            this.jpDisplay[id] = next > value + 50 ? value : next;
+            const el = document.getElementById(id);
+            const text = Utils.formatNumber(Math.floor(this.jpDisplay[id]));
+            if (el && el.textContent !== text) el.textContent = text;
+        });
     }
     
     // 新增：更新連擊顯示

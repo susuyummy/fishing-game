@@ -157,6 +157,8 @@ class Utils {
 
     // 創建分數浮動效果
     static createScoreFloat(x, y, score) {
+        return; // 改由 FX.popup 顯示金幣
+
         const scoreFloat = this.createElement('div', 'score-float');
         scoreFloat.textContent = '+' + score;
         scoreFloat.style.left = x + 'px';
@@ -170,6 +172,9 @@ class Utils {
 
     // 播放音效（如果有音頻文件）
     static playSound(soundName, volume = 0.5) {
+        if (typeof SFX !== 'undefined') SFX.play(soundName, volume);
+        return;
+
         // 這裡可以擴展音效功能
         // 由於沒有音頻文件，暫時使用console.log
         console.log(`播放音效: ${soundName}`);
@@ -177,7 +182,7 @@ class Utils {
 
     // 震動效果（移動設備）
     static vibrate(duration = 100) {
-        if (navigator.vibrate) {
+        if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
             navigator.vibrate(duration);
         }
     }
@@ -227,7 +232,7 @@ class Utils {
         net.style.top = (centerY - radius) + 'px';
         net.style.width = (radius * 2) + 'px';
         net.style.height = (radius * 2) + 'px';
-        net.style.backgroundImage = 'url("assets/images/fishing-net-effect.png")';
+        net.style.backgroundImage = 'url("assets/images/icons/fishing-net.svg")';
         net.style.backgroundRepeat = 'no-repeat';
         net.style.backgroundPosition = 'center';
         net.style.backgroundSize = 'contain';
@@ -375,112 +380,6 @@ class Utils {
     }
 }
 
-// 生成素材載入器：背景圖直接使用，魚圖在瀏覽器端去除綠幕。
-class GameAssets {
-    static background = null;
-    static fishSheet = null;
-    static fishSheetReady = false;
-    static backgroundReady = false;
-    static started = false;
-
-    static load() {
-        if (this.started) return;
-        this.started = true;
-
-        this.background = new Image();
-        this.background.onload = () => {
-            this.backgroundReady = true;
-        };
-        this.background.src = 'assets/images/ocean-background.png';
-
-        const sourceFishSheet = new Image();
-        sourceFishSheet.onload = () => {
-            this.fishSheet = this.removeGreenScreen(sourceFishSheet);
-            this.fishSheetReady = true;
-        };
-        sourceFishSheet.src = 'assets/images/fish-sprites-source.png';
-    }
-
-    static removeGreenScreen(image) {
-        const canvas = document.createElement('canvas');
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(image, 0, 0);
-
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const data = imageData.data;
-        for (let i = 0; i < data.length; i += 4) {
-            const r = data[i];
-            const g = data[i + 1];
-            const b = data[i + 2];
-            const greenDominance = g - Math.max(r, b);
-            if (g > 120 && greenDominance > 32) {
-                const alpha = Utils.clamp(255 - (greenDominance - 20) * 7, 0, 255);
-                data[i + 3] = Math.min(data[i + 3], alpha);
-                if (alpha < 90) {
-                    data[i] = 0;
-                    data[i + 1] = 0;
-                    data[i + 2] = 0;
-                }
-            }
-        }
-
-        ctx.putImageData(imageData, 0, 0);
-        return canvas;
-    }
-
-    static drawBackground(ctx, canvas) {
-        if (!this.backgroundReady) return false;
-
-        const imageRatio = this.background.width / this.background.height;
-        const canvasRatio = canvas.width / canvas.height;
-        let sx = 0;
-        let sy = 0;
-        let sw = this.background.width;
-        let sh = this.background.height;
-
-        if (imageRatio > canvasRatio) {
-            sw = this.background.height * canvasRatio;
-            sx = (this.background.width - sw) / 2;
-        } else {
-            sh = this.background.width / canvasRatio;
-            sy = (this.background.height - sh) / 2;
-        }
-
-        ctx.drawImage(this.background, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-        return true;
-    }
-
-    static getFishSpriteIndex(fishType) {
-        const spriteMap = [0, 1, 2, 6, 7, 3, 4, 5, 7, 7];
-        return spriteMap[fishType] ?? 0;
-    }
-
-    static drawFish(ctx, fish) {
-        if (!this.fishSheetReady || !this.fishSheet) return false;
-
-        const index = this.getFishSpriteIndex(fish.type);
-        const cols = 4;
-        const rows = 2;
-        const cellW = this.fishSheet.width / cols;
-        const cellH = this.fishSheet.height / rows;
-        const sx = (index % cols) * cellW;
-        const sy = Math.floor(index / cols) * cellH;
-
-        const drawW = fish.radius * (fish.type >= 8 ? 3.15 : fish.type >= 3 ? 2.9 : 2.75);
-        const drawH = drawW * (cellH / cellW);
-
-        ctx.save();
-        ctx.shadowColor = fish.special ? fish.color : 'rgba(255, 255, 255, 0.55)';
-        ctx.shadowBlur = fish.special ? 20 : 9;
-        ctx.drawImage(this.fishSheet, sx, sy, cellW, cellH, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
-        ctx.restore();
-
-        return true;
-    }
-}
-
 // 遊戲配置
 const GAME_CONFIG = {
     // 基礎設置
@@ -506,17 +405,17 @@ const GAME_CONFIG = {
     
     // 魚類配置 - 擴展更多魚種（移除小丑魚以增加遊戲難度）
     FISH_TYPES: [
-        { name: '金魚', size: 20, speed: 1.2, color: '#FFD700', score: 5, health: 4, catchRate: 0.8 },
-        { name: '熱帶魚', size: 25, speed: 1.0, color: '#00CED1', score: 10, health: 7, catchRate: 0.7 },
-        { name: '比目魚', size: 30, speed: 0.8, color: '#8B4513', score: 20, health: 14, catchRate: 0.6 },
-        { name: '鯊魚', size: 50, speed: 0.6, color: '#708090', score: 50, health: 32, catchRate: 0.4 },
-        { name: '鯨魚', size: 80, speed: 0.4, color: '#2F4F4F', score: 100, health: 70, catchRate: 0.3 },
+        { name: '小丑魚', size: 20, speed: 1.2, color: '#FF7A1A', score: 5, health: 4, catchRate: 0.8 },
+        { name: '藍吊魚', size: 25, speed: 1.0, color: '#2E6BFF', score: 10, health: 7, catchRate: 0.7 },
+        { name: '神仙魚', size: 30, speed: 0.8, color: '#FFE14D', score: 20, health: 14, catchRate: 0.6 },
+        { name: '紅帶魚', size: 50, speed: 0.6, color: '#FF9A1F', score: 50, health: 32, catchRate: 0.4 },
+        { name: '鮭魚', size: 62, speed: 0.4, color: '#E8322B', score: 100, health: 70, catchRate: 0.3 },
         // 新增特殊魚種
-        { name: '爆炸魚', size: 35, speed: 1.0, color: '#FF4500', score: 30, health: 22, catchRate: 0.5, special: 'explosion' },
-        { name: '冰凍魚', size: 40, speed: 0.7, color: '#87CEEB', score: 40, health: 30, catchRate: 0.4, special: 'freeze' },
-        { name: '倍數魚', size: 45, speed: 0.5, color: '#9370DB', score: 60, health: 45, catchRate: 0.3, special: 'multiplier' },
-        { name: '龍王', size: 100, speed: 0.3, color: '#DC143C', score: 200, health: 130, catchRate: 0.2, special: 'boss' },
-        { name: '黃金龍', size: 120, speed: 0.2, color: '#FFD700', score: 500, health: 280, catchRate: 0.1, special: 'jackpot' }
+        { name: '炸彈蟹', size: 38, speed: 1.0, color: '#FF3B2F', score: 30, health: 22, catchRate: 0.5, special: 'explosion' },
+        { name: '冰晶魚', size: 40, speed: 0.7, color: '#9FE8FF', score: 40, health: 30, catchRate: 0.4, special: 'freeze' },
+        { name: '黃金海龜', size: 48, speed: 0.5, color: '#FFC94A', score: 60, health: 45, catchRate: 0.3, special: 'multiplier' },
+        { name: '大白鯊', size: 92, speed: 0.3, color: '#9AA7B5', score: 200, health: 130, catchRate: 0.2, special: 'boss' },
+        { name: '黃金海豚', size: 100, speed: 0.2, color: '#FFD700', score: 500, health: 280, catchRate: 0.1, special: 'jackpot' }
     ],
     
     // 炮台等級配置
@@ -590,7 +489,7 @@ const GAME_CONFIG = {
         SPAWN_CHANCE: 0.68,
         BOSS_TYPES: [
             {
-                name: '海妖王',
+                name: '魔鬼魟王',
                 health: 360,
                 score: 1800,
                 size: 150,
@@ -599,7 +498,7 @@ const GAME_CONFIG = {
                 attacks: ['tentacle', 'whirlpool']
             },
             {
-                name: '深海霸主',
+                name: '深海巨鯨',
                 health: 620,
                 score: 3600,
                 size: 200,
@@ -608,7 +507,7 @@ const GAME_CONFIG = {
                 attacks: ['laser', 'summon']
             },
             {
-                name: '黃金龍王',
+                name: '黃金鯊王',
                 health: 460,
                 score: 5000,
                 size: 180,

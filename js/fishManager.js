@@ -34,8 +34,15 @@ class FishManager {
 
     initializeFishes() {
         // 生成大量初始魚群
-        for (let i = 0; i < this.minFish; i++) {
+        for (let i = 0; i < this.minFish + 6; i++) {
             this.spawnRandomFish();
+            // 開場就讓魚分布在畫面中
+            const fish = this.fishes[this.fishes.length - 1];
+            if (fish && fish.swimPath) {
+                const steps = Utils.randomInt(150, 900);
+                fish.x += fish.swimPath.vx * steps;
+                fish.y += fish.swimPath.vy * steps;
+            }
         }
         
         // 立即生成少量魚群，保持畫面有層次但不雜亂
@@ -116,7 +123,7 @@ class FishManager {
         }
         
         // Boss魚隨機生成
-        if (this.bossSpawnTimer >= this.bossSpawnInterval && !this.currentBoss && Math.random() < 0.45) {
+        if (this.bossSpawnTimer >= this.bossSpawnInterval && !this.currentBoss && !this.suspendBoss && Math.random() < 0.45) {
             this.spawnBossFish();
         }
         if (this.bossSpawnTimer >= this.bossSpawnInterval) {
@@ -136,17 +143,30 @@ class FishManager {
     }
 
     spawnFishGroup() {
-        const groupType = Utils.randomInt(0, 2); // 0: 圓形, 1: 直線, 2: V字形
-        const fishType = this.getRandomFishType();
-        const fishCount = Utils.randomInt(6, 10);
-        const position = this.getRandomSpawnPosition();
-        
-        const group = new FishGroup(position.x, position.y, groupType, fishType, fishCount);
-        this.configureFishGroupEntry(group, position);
-        this.fishGroups.push(group);
-        
-        // 將魚群的魚添加到主魚群中
-        this.fishes.push(...group.fishes);
+        // 只讓小魚成群，沿同一路徑游過畫面（直線、V 字或圓陣）
+        const groupType = Utils.randomInt(0, 2);
+        const fishType = Utils.randomInt(0, 2);
+        const fishCount = Utils.randomInt(5, 8);
+        const fromLeft = Math.random() < 0.5;
+        const startX = fromLeft ? -80 : this.canvas.width + 80;
+        const startY = Utils.random(this.canvas.height * 0.18, this.canvas.height * 0.7);
+        const endY = Utils.clamp(startY + Utils.random(-160, 160), 80, this.canvas.height - 180);
+        const dir = Math.atan2(endY - startY, (fromLeft ? this.canvas.width + 80 : -80) - startX);
+        const speed = GAME_CONFIG.FISH_TYPES[fishType].speed * 1.1;
+        const ux = Math.cos(dir), uy = Math.sin(dir);
+        const spacing = 34 + fishType * 8;
+        const amp = Utils.random(0.15, 0.45);
+        const freq = Utils.random(0.012, 0.02);
+
+        for (let i = 0; i < fishCount; i++) {
+            let back = 0, side = 0;
+            if (groupType === 0) { back = i * spacing; }
+            else if (groupType === 1) { back = Math.ceil(i / 2) * spacing; side = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * spacing * 0.6; }
+            else { const a = i / fishCount * Math.PI * 2; back = spacing * 1.4 + Math.cos(a) * spacing * 1.4; side = Math.sin(a) * spacing * 1.4; }
+            const fish = new Fish(startX - ux * back - uy * side, startY - uy * back + ux * side, fishType);
+            fish.setSwimPath(ux * speed, uy * speed, amp, freq, 0);
+            this.fishes.push(fish);
+        }
         this.totalFishSpawned += fishCount;
     }
 
@@ -176,8 +196,7 @@ class FishManager {
         this.totalFishSpawned++;
         
         // Boss出現特效
-        Utils.createExplosion(position.x, position.y);
-        Utils.playSound('bossSpawn');
+        if (typeof FX !== 'undefined') FX.bossWarning(boss.name);
     }
 
     getRandomFishType() {
@@ -262,6 +281,21 @@ class FishManager {
     }
 
     configureFishEntry(fish, spawnPosition) {
+        if (!fish.isBoss) {
+            // 一般魚：從一側游進、以緩和弧線穿越畫面、從對側離開
+            const W = this.canvas.width, H = this.canvas.height;
+            const pad = fish.radius * 1.6 + 30;
+            const fromLeft = Math.random() < 0.5;
+            fish.x = fromLeft ? -pad : W + pad;
+            fish.y = Utils.random(H * 0.12, H * 0.72);
+            const endX = fromLeft ? W + pad : -pad;
+            const endY = Utils.clamp(fish.y + Utils.random(-220, 220), H * 0.1, H * 0.75);
+            const d = Math.hypot(endX - fish.x, endY - fish.y);
+            const speed = (fish.speed || 1) * Utils.random(0.9, 1.25);
+            fish.setSwimPath((endX - fish.x) / d * speed, (endY - fish.y) / d * speed,
+                Utils.random(0.1, 0.5), Utils.random(0.008, 0.02), Math.random() * 6);
+            return;
+        }
         const target = this.getRandomPlayfieldPoint();
         const dx = target.x - spawnPosition.x;
         const dy = target.y - spawnPosition.y;
@@ -312,6 +346,7 @@ class FishManager {
             const fish = this.fishes[i];
             // 魚死亡後立即移除，不等待動畫完成
             if (fish.isDead) {
+                if (typeof FX !== 'undefined') FX.addDying(fish);
                 // 更新統計
                 this.totalFishKilled++;
                 this.fishKilledByType[fish.type]++;
@@ -519,6 +554,7 @@ class FishManager {
     removeFish(fish) {
         const index = this.fishes.indexOf(fish);
         if (index > -1) {
+            if (fish.isDead && typeof FX !== 'undefined') FX.addDying(fish);
             this.fishes.splice(index, 1);
             
             // 如果是BOSS，清除BOSS狀態
