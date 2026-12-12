@@ -1,31 +1,32 @@
 // 機台風格表現層：素材載入、魚的精靈繪製、音效、金幣/大獎/BOSS/魚潮演出。
 // 素材來源與授權見 CREDITS.md。
 
-// 魚種 → 3D 算圖的逐格游動序列圖（assets/images/fish3d，每張 12 格，*_L 為朝左版本）
+// 魚種 → 逐格游動序列圖（assets/images/fish2d，每張 24 格、頭朝右的俯視圖，游動時整張旋轉）
 const FISH_ART = {
     sprites: {
-        clownfish: { scale: 3.77 },
-        bluetang: { scale: 3.38 },
-        angelfish: { scale: 3.38 },
-        redstripe: { scale: 3.25 },
-        salmon: { scale: 3.38 },
-        crab: { scale: 3.12 },
-        barb: { scale: 3.38 },
-        turtle: { scale: 3.25 },
-        shark: { scale: 3.38 },
-        dolphin: { scale: 3.38 },
-        manta: { scale: 2.60 },
-        whale: { scale: 2.73 }
+        neon: { scale: 4.4 },
+        flying: { scale: 3.6 },
+        koi: { scale: 3.6 },
+        lionfish: { scale: 2.6 },
+        penguin: { scale: 2.6 },
+        lobster: { scale: 3.0 },
+        jelly: { scale: 2.8 },
+        turtle: { scale: 2.4 },
+        squid: { scale: 2.4 },
+        phoenix: { scale: 2.6 },
+        luckykoi: { scale: 1.7 },
+        mecha: { scale: 1.6 },
+        thunder: { scale: 1.6 }
     },
-    frames: 12,
-    byType: ['clownfish', 'bluetang', 'angelfish', 'redstripe', 'salmon', 'crab', 'barb', 'turtle', 'shark', 'dolphin'],
-    goldTypes: [7, 9],
-    iceTypes: [6],
-    bosses: { '魔鬼魟王': 'manta', '深海巨鯨': 'whale', '黃金鯊王': 'shark' },
-    goldBosses: ['黃金鯊王']
+    frames: 24,
+    byType: ['neon', 'flying', 'koi', 'lionfish', 'penguin', 'lobster', 'jelly', 'turtle', 'squid', 'phoenix'],
+    goldTypes: [],
+    iceTypes: [],
+    bosses: { '招財錦鯉王': 'luckykoi', '機甲戰艦': 'mecha', '雷霆機甲': 'thunder' },
+    goldBosses: []
 };
 
-const SCENES = ['reef', 'sunlit'];
+const SCENES = ['coral', 'cave', 'bones'];
 
 class GameAssets {
     static images = {};
@@ -33,7 +34,7 @@ class GameAssets {
     static ready = false;
     static started = false;
     static loadPromise = null;
-    static scene = 'reef';
+    static scene = 'coral';
     static nextScene = null;
     static sweepX = null;
     static bubbles = [];
@@ -49,13 +50,10 @@ class GameAssets {
 
         const list = [];
         Object.keys(FISH_ART.sprites).forEach(name => {
-            list.push([`fish:${name}`, `assets/images/fish3d/${name}.png`]);
-            list.push([`fish:${name}_L`, `assets/images/fish3d/${name}_L.png`]);
+            list.push([`fish:${name}`, `assets/images/fish2d/${name}.png`]);
         });
         SCENES.forEach(name => list.push([`bg:${name}`, `assets/images/bg/${name}.jpg`]));
-        ['coin', 'bubble_a', 'bubble_b', 'bubble_c', 'seaweed_green_a', 'seaweed_green_b', 'seaweed_pink_a',
-            'seaweed_orange_a', 'seaweed_grass_a', 'rock_a', 'rock_b'
-        ].forEach(name => list.push([`fx:${name}`, `assets/images/fx/${name}.png`]));
+        ['coin', 'bubble_a', 'bubble_b', 'bubble_c'].forEach(name => list.push([`fx:${name}`, `assets/images/fx/${name}.png`]));
 
         let done = 0;
         const total = list.length;
@@ -133,15 +131,15 @@ class GameAssets {
     static buildSprites() {
         Object.entries(FISH_ART.sprites).forEach(([name, meta]) => {
             const right = this.images[`fish:${name}`];
-            const left = this.images[`fish:${name}_L`];
             if (!right) return;
-            this.sprites[name] = { ...meta, R: this.buildStrip(right), L: this.buildStrip(left || right) };
+            const strip = this.buildStrip(right);
+            this.sprites[name] = { ...meta, frames: FISH_ART.frames, R: strip, L: strip };
         });
     }
 
     static spriteKeyFor(fish) {
         if (fish.isBoss && FISH_ART.bosses[fish.name]) return FISH_ART.bosses[fish.name];
-        return FISH_ART.byType[fish.type] || 'clownfish';
+        return FISH_ART.byType[fish.type] || 'neon';
     }
 
     static isGold(fish) {
@@ -205,9 +203,6 @@ class GameAssets {
         }
         ctx.restore();
 
-        // 前景海草（底部兩側）
-        this.drawSeaweed(ctx, canvas, t);
-
         // 氣泡
         this.updateBubbles(canvas);
         this.bubbles.forEach(b => {
@@ -231,26 +226,6 @@ class GameAssets {
         // 魚潮浪牆
         if (this.nextScene && this.sweepX !== null) this.drawWaveWall(ctx, canvas, this.sweepX, t);
         return true;
-    }
-
-    static drawSeaweed(ctx, canvas, t) {
-        const plants = [
-            ['fx:seaweed_green_a', 18, 1.25], ['fx:seaweed_pink_a', 70, 1.0], ['fx:rock_a', 0, 1.1],
-            ['fx:seaweed_orange_a', canvas.width - 90, 1.1], ['fx:seaweed_green_b', canvas.width - 40, 1.3],
-            ['fx:rock_b', canvas.width - 120, 1.0], ['fx:seaweed_grass_a', canvas.width - 160, 0.9]
-        ];
-        plants.forEach(([key, x, s], i) => {
-            const img = this.images[key];
-            if (!img) return;
-            const w = img.width * s * 0.9;
-            const h = img.height * s * 0.9;
-            ctx.save();
-            ctx.translate(x + w / 2, canvas.height + 6);
-            if (!key.includes('rock')) ctx.transform(1, 0, Math.sin(t * 0.0015 + i) * 0.12, 1, 0, 0);
-            ctx.globalAlpha = 0.92;
-            ctx.drawImage(img, -w / 2, -h, w, h);
-            ctx.restore();
-        });
     }
 
     static updateBubbles(canvas) {
@@ -308,16 +283,15 @@ class GameAssets {
         const sprite = this.sprites[this.spriteKeyFor(fish)];
         if (!sprite) return false;
 
+        // 俯視圖：直接朝游動方向旋轉，不需要左右翻面
         let rot = fish.angle || 0;
-        const facingLeft = Math.cos(rot) < 0;
-        const strip = facingLeft ? sprite.L : sprite.R;
-        if (facingLeft) rot -= Math.PI;
+        const strip = sprite.R;
         if (opts.spin) rot += opts.spin;
 
         const t = fish.animationTime || 0;
         const speed = fish.isFrozen ? 0 : (fish.fleeing ? 3 : 1.4);
-        if (fish._frameClock === undefined) fish._frameClock = Math.random() * 12;
-        if (!opts.spin) fish._frameClock += speed * 0.25;
+        if (fish._frameClock === undefined) fish._frameClock = Math.random() * FISH_ART.frames;
+        if (!opts.spin) fish._frameClock += speed * 0.4;
         const frame = Math.floor(fish._frameClock) % FISH_ART.frames;
         const sx = frame * strip.fw;
 

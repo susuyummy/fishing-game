@@ -405,17 +405,17 @@ const GAME_CONFIG = {
     
     // 魚類配置 - 擴展更多魚種（移除小丑魚以增加遊戲難度）
     FISH_TYPES: [
-        { name: '小丑魚', size: 20, speed: 1.2, color: '#FF7A1A', score: 5, health: 4, catchRate: 0.8 },
-        { name: '藍吊魚', size: 25, speed: 1.0, color: '#2E6BFF', score: 10, health: 7, catchRate: 0.7 },
-        { name: '神仙魚', size: 30, speed: 0.8, color: '#FFE14D', score: 20, health: 14, catchRate: 0.6 },
-        { name: '紅帶魚', size: 50, speed: 0.6, color: '#FF9A1F', score: 50, health: 32, catchRate: 0.4 },
-        { name: '鮭魚', size: 62, speed: 0.4, color: '#E8322B', score: 100, health: 70, catchRate: 0.3 },
+        { name: '霓虹魚', size: 20, speed: 1.2, color: '#FF7A1A', score: 5, health: 4, catchRate: 0.8 },
+        { name: '飛魚', size: 25, speed: 1.0, color: '#2E6BFF', score: 10, health: 7, catchRate: 0.7 },
+        { name: '錦鯉', size: 30, speed: 0.8, color: '#FFE14D', score: 20, health: 14, catchRate: 0.6 },
+        { name: '獅子魚', size: 50, speed: 0.6, color: '#FF9A1F', score: 50, health: 32, catchRate: 0.4 },
+        { name: '企鵝', size: 62, speed: 0.4, color: '#E8322B', score: 100, health: 70, catchRate: 0.3 },
         // 新增特殊魚種
-        { name: '炸彈蟹', size: 38, speed: 1.0, color: '#FF3B2F', score: 30, health: 22, catchRate: 0.5, special: 'explosion' },
-        { name: '冰晶魚', size: 40, speed: 0.7, color: '#9FE8FF', score: 40, health: 30, catchRate: 0.4, special: 'freeze' },
-        { name: '黃金海龜', size: 48, speed: 0.5, color: '#FFC94A', score: 60, health: 45, catchRate: 0.3, special: 'multiplier' },
-        { name: '大白鯊', size: 92, speed: 0.3, color: '#9AA7B5', score: 200, health: 130, catchRate: 0.2, special: 'boss' },
-        { name: '黃金海豚', size: 100, speed: 0.2, color: '#FFD700', score: 500, health: 280, catchRate: 0.1, special: 'jackpot' }
+        { name: '炸彈龍蝦', size: 38, speed: 1.0, color: '#FF3B2F', score: 30, health: 22, catchRate: 0.5, special: 'explosion' },
+        { name: '冰晶水母', size: 40, speed: 0.7, color: '#9FE8FF', score: 40, health: 30, catchRate: 0.4, special: 'freeze' },
+        { name: '幸運海龜', size: 48, speed: 0.5, color: '#FFC94A', score: 60, health: 45, catchRate: 0.3, special: 'multiplier' },
+        { name: '大王魷魚', size: 92, speed: 0.3, color: '#9AA7B5', score: 200, health: 130, catchRate: 0.2, special: 'boss' },
+        { name: '招財金鳳', size: 100, speed: 0.2, color: '#FFD700', score: 500, health: 280, catchRate: 0.1, special: 'jackpot' }
     ],
     
     // 炮台等級配置
@@ -489,7 +489,7 @@ const GAME_CONFIG = {
         SPAWN_CHANCE: 0.68,
         BOSS_TYPES: [
             {
-                name: '魔鬼魟王',
+                name: '招財錦鯉王',
                 health: 360,
                 score: 1800,
                 size: 150,
@@ -498,7 +498,7 @@ const GAME_CONFIG = {
                 attacks: ['tentacle', 'whirlpool']
             },
             {
-                name: '深海巨鯨',
+                name: '機甲戰艦',
                 health: 620,
                 score: 3600,
                 size: 200,
@@ -507,7 +507,7 @@ const GAME_CONFIG = {
                 attacks: ['laser', 'summon']
             },
             {
-                name: '黃金鯊王',
+                name: '雷霆機甲',
                 health: 460,
                 score: 5000,
                 size: 180,

@@ -1,39 +1,24 @@
 # 素材來源與授權
 
-本遊戲所有圖片與音效都取自網路上的免費素材，依各自授權使用。介面元件從素材表裁切；黃金海龜、黃金海豚、黃金鯊王在遊戲中即時套上金色濾鏡，冰晶魚套上冰藍色。
+## 美術（《神鍾賜福》原創美術，版權所有）
 
-## 魚與 BOSS（3D 模型算圖）
+以下素材為本專案擁有者的美術資源，僅授權本遊戲使用，**不得另行取用、轉載或再散布**：
 
-`assets/images/fish3d/` 內的逐格游動序列圖，是把下列免費 3D 模型用 three.js 打光、俯視角算圖產生的（每種 12 格，另有朝左版本）。專案只包含算圖結果的 PNG，不包含原始模型檔。
+| 用途 | 檔案 | 產生方式 |
+|---|---|---|
+| 魚與 BOSS 游動動畫 | `assets/images/fish2d/` | `tools/sprite-pack/build_fish.py`：把逐格圖對齊頭部、轉成頭朝右的 24 格序列圖 |
+| 場景背景 | `assets/images/bg/coral.jpg`、`cave.jpg`、`bones.jpg` | `tools/sprite-pack/build_bg.py`：把前後景圖層疊成 1280×720 |
+| 介面（彩金牌、面板、按鈕、餘額牌、標誌、金幣） | `assets/images/art/`、`assets/images/fx/coin.png` | `tools/sprite-pack/build_ui.py`：從介面圖集裁切 |
 
-| 遊戲內名稱 | 檔案 | 原始模型 | 作者 | 授權 |
-|---|---|---|---|---|
-| 小丑魚 | `clownfish.png` | [Free Rigged Sea Animals](https://vuena.itch.io/ocean-sea-life-free-sample)（clownfish） | Vuena | CC0 |
-| 炸彈蟹 | `crab.png` | 同上（crab） | Vuena | CC0 |
-| 黃金海龜 | `turtle.png` | 同上（sea turtle） | Vuena | CC0 |
-| 藍吊魚 | `bluetang.png` | [Stylized Fish Pack Free Sampler](https://aletheiamask.itch.io/stylized-fish-pack-free-sampler-3-fish)（blue tang） | aletheiamask | 免費商用授權（不可散布原始模型檔） |
-| 冰晶魚 | `barb.png` | 同上（creek barb） | aletheiamask | 同上 |
-| 神仙魚、紅帶魚、鮭魚 | `angelfish.png`、`redstripe.png`、`salmon.png` | [LowPoly Animated Fish](https://quaternius.itch.io/lowpoly-animated-fish)（Fish2、Fish3、Fish1） | Quaternius | CC0 |
-| 大白鯊、黃金鯊王 | `shark.png` | 同上（Shark） | Quaternius | CC0 |
-| 黃金海豚 | `dolphin.png` | 同上（Dolphin） | Quaternius | CC0 |
-| 魔鬼魟王 | `manta.png` | 同上（Manta ray） | Quaternius | CC0 |
-| 深海巨鯨 | `whale.png` | 同上（Whale） | Quaternius | CC0 |
-
-## 介面（pzUH / GameArt2D，CC0）
+## 介面圖示（pzUH / GameArt2D，CC0）
 
 | 檔案 | 原始素材 |
 |---|---|
-| `assets/images/ui/sq_*.png`、`btn_long_*.png`、`ic_*.png`、`panel_cream.png`、`ribbon_red.png`、`bar_plain.png` | [Free Game GUI](https://opengameart.org/content/free-game-gui)（pzUH） |
-| `assets/images/ui/gold_plus.png`、`gold_minus.png` | [Medieval Game Button Pack](https://opengameart.org/content/medieval-game-button-pack)（pzUH） |
-| `assets/images/fx/coin.png` | [Fish Set](https://opengameart.org/content/fish-set)（Sylly，CC0） |
+| `assets/images/ui/ic_*.png`（選單內的小圖示） | [Free Game GUI](https://opengameart.org/content/free-game-gui)（pzUH） |
 
-## 背景與裝飾
+## 氣泡（Kenney，CC0）
 
-| 檔案 | 原始素材 | 作者 | 授權 |
-|---|---|---|---|
-| `assets/images/bg/reef.jpg` | [Underwater Background](https://opengameart.org/content/underwater-background-2) | donte | CC0 |
-| `assets/images/bg/sunlit.jpg` | [Underwater scene (loopable)](https://opengameart.org/content/underwater-scene-loopable) | Scribe | CC0 |
-| `assets/images/fx/bubble_*.png`、`seaweed_*.png`、`rock_*.png` | [Fish Pack](https://opengameart.org/content/fish-pack-0) | Kenney (kenney.nl) | CC0 |
+`assets/images/fx/bubble_*.png` 取自 [Fish Pack](https://opengameart.org/content/fish-pack-0)（Kenney，kenney.nl）。
 
 ## 技能圖示（game-icons.net，CC BY 3.0）
 

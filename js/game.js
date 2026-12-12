@@ -2217,10 +2217,11 @@ class FishingGame {
         const specialText = { explosion: '擊殺時爆炸，波及周圍', freeze: '擊殺時冰凍全場', multiplier: '擊殺後得分加倍', boss: '大型魚', jackpot: '有機會觸發彩金' };
         const thumb = (sprite, gold, ice) => {
             const strip = GameAssets.sprites[sprite]?.R;
+            const frames = GameAssets.sprites[sprite]?.frames || 24;
             const ratio = strip ? strip.fw / strip.fh : 2;
             const w = Math.min(130, 70 * ratio);
             const h = w / ratio;
-            return `<div class="pay-img"><div class="pay-sprite${gold ? ' gold' : ''}${ice ? ' ice' : ''}" style="width:${w}px;height:${h}px;background-image:url('assets/images/fish3d/${sprite}.png')"></div></div>`;
+            return `<div class="pay-img"><div class="pay-sprite${gold ? ' gold' : ''}${ice ? ' ice' : ''}" style="width:${w}px;height:${h}px;background-image:url('assets/images/fish2d/${sprite}.png');background-size:${frames * 100}% 100%;animation-timing-function:steps(${frames})"></div></div>`;
         };
         GameAssets.paytableRows().forEach(row => {
             const card = document.createElement('div');
@@ -2232,7 +2233,7 @@ class FishingGame {
                 ${row.special ? `<div class="pay-note">${specialText[row.special] || ''}</div>` : ''}`;
             grid.appendChild(card);
         });
-        const bosses = [['魔鬼魟王', 'manta', false], ['深海巨鯨', 'whale', false], ['黃金鯊王', 'shark', true]];
+        const bosses = [['招財錦鯉王', 'luckykoi', false], ['機甲戰艦', 'mecha', false], ['雷霆機甲', 'thunder', false]];
         bosses.forEach(([name, sprite, gold]) => {
             const card = document.createElement('div');
             card.className = 'pay-card boss';
