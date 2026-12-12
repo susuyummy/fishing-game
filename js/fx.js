@@ -506,6 +506,7 @@ class FX {
     static addDying(fish) {
         if (fish._fxDying) return;
         fish._fxDying = true;
+        if (typeof Net !== 'undefined') Net.noteDeath(fish);
         this.dying.push({ fish, t: 0, x: fish.x, y: fish.y });
         if (fish.isBoss || fish.type >= 8) this.shake = Math.max(this.shake, 14);
     }

@@ -33,6 +33,8 @@ class FishManager {
     }
 
     initializeFishes() {
+        // 多人模式的訪客不自己生魚，魚群跟著主機同步
+        if (typeof Net !== 'undefined' && Net.isGuest()) return;
         // 生成大量初始魚群
         for (let i = 0; i < this.minFish + 6; i++) {
             this.spawnRandomFish();
@@ -54,6 +56,10 @@ class FishManager {
     }
 
     update() {
+        if (typeof Net !== 'undefined' && Net.isGuest()) {
+            Net.updateGuestFish();
+            return;
+        }
         // 更新所有魚類
         this.updateFishes();
         
@@ -435,6 +441,8 @@ class FishManager {
 
     // 擊中魚類
     hitFish(fish, damage, guaranteedKill = false) {
+        // 訪客：擊殺由主機判定
+        if (typeof Net !== 'undefined' && Net.isGuest()) return Net.guestHit(fish, damage, guaranteedKill);
         let result;
         
         if (guaranteedKill) {

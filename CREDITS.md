@@ -21,3 +21,7 @@
 | 檔案 | 原始素材 | 作者 | 授權 |
 |---|---|---|---|
 | `freeze.ogg` | [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | CC0 |
+
+## 多人連線
+
+多人模式在需要時才從 unpkg 載入 [PeerJS](https://peerjs.com/)（MIT 授權），並使用 PeerJS 提供的免費連線伺服器幫玩家互相找到對方；遊戲資料之後由玩家的瀏覽器直接互傳。

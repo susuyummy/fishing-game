@@ -998,3 +998,44 @@ button { font-family: inherit; cursor: pointer; border: none; }
     background: url("../assets/images/art/cannon_base.png") center top / 110px 108px no-repeat;
     opacity: .75;
 }
+
+/* =====================================================================
+   多人搶魚
+   ===================================================================== */
+#multiplayer { margin-top: 26px; text-align: center; }
+.mp-title { color: var(--gold); font: 900 18px var(--cartoon); letter-spacing: 3px; margin-bottom: 10px; text-shadow: 0 2px 0 #1a0530; }
+.mp-row { display: flex; gap: 12px; align-items: center; justify-content: center; }
+.mp-row .jelly-btn { min-width: 150px; height: 58px; font-size: 21px; letter-spacing: 2px; }
+#roomInput {
+    width: 150px;
+    height: 50px;
+    border: 0;
+    border-image: url("../assets/images/art/plate_bet.png") 16 fill / 14px stretch;
+    background: none;
+    color: #fff;
+    font: 900 24px var(--cartoon);
+    letter-spacing: 5px;
+    text-align: center;
+    outline: none;
+}
+#roomInput::placeholder { color: rgba(255, 255, 255, .55); font-size: 17px; letter-spacing: 2px; }
+#mpStatus { min-height: 22px; margin-top: 10px; color: #ffe27a; font: 900 15px var(--cartoon); text-shadow: 0 2px 0 #022; }
+.jelly-btn:disabled { filter: grayscale(.8); opacity: .7; }
+#roomBadge {
+    position: absolute;
+    top: 18px;
+    left: 82px;
+    padding: 8px 16px;
+    border: 0;
+    border-image: url("../assets/images/art/plate_star.png") 16 22 fill / 12px 16px stretch;
+    background: none;
+    color: #fff;
+    font: 900 15px var(--cartoon);
+    letter-spacing: 1px;
+    cursor: pointer;
+    pointer-events: auto;
+    z-index: 30;
+}
+#roomBadge b { color: var(--gold); letter-spacing: 3px; }
+.seat.seat-active .idle-turret { display: none; }
+.seat.seat-active .seat-plate { color: var(--gold); animation: none; }

@@ -292,13 +292,66 @@ class FishingGame {
             progress.style.width = '100%';
             text.textContent = '點擊開始，祝您滿載而歸！';
             startBtn.classList.remove('hidden');
-            startBtn.addEventListener('click', () => {
+            let started = false;
+            const begin = () => {
+                if (started) return;
+                started = true;
                 SFX.unlock();
                 SFX.startMusic();
                 SFX.play('chips', 0.6);
                 document.getElementById('loading').classList.add('hidden');
                 this.startGame();
-            }, { once: true });
+            };
+            startBtn.addEventListener('click', begin);
+            this.setupMultiplayerLobby(begin);
+        });
+    }
+
+    // 載入畫面的多人大廳：建立 / 加入房間
+    setupMultiplayerLobby(begin) {
+        const box = document.getElementById('multiplayer');
+        if (!box || typeof Net === 'undefined') return;
+        box.classList.remove('hidden');
+        const status = document.getElementById('mpStatus');
+        const input = document.getElementById('roomInput');
+        const buttons = [document.getElementById('hostBtn'), document.getElementById('joinBtn'), document.getElementById('startBtn')];
+        const busy = (on, text) => {
+            buttons.forEach(b => { b.disabled = on; });
+            status.textContent = text || '';
+        };
+        const invited = new URLSearchParams(location.search).get('room');
+        if (invited) {
+            input.value = invited.toUpperCase().slice(0, 5);
+            status.textContent = '收到邀請，按「加入房間」開始';
+        }
+        input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+        document.getElementById('hostBtn').addEventListener('click', async () => {
+            busy(true, '正在建立房間…');
+            try {
+                const code = await Net.host(this);
+                begin();
+                this.showMessage(`房間代碼 ${code}，把代碼或邀請連結給朋友`, 4000);
+            } catch (err) {
+                busy(false, err.message);
+            }
+        });
+        const join = async () => {
+            busy(true, '正在連線…');
+            try {
+                await Net.join(this, input.value);
+                begin();
+                this.showMessage('加入成功！開始搶魚', 2200);
+            } catch (err) {
+                busy(false, err.message);
+            }
+        };
+        document.getElementById('joinBtn').addEventListener('click', join);
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+        document.getElementById('roomBadge').addEventListener('click', () => {
+            const link = Net.inviteLink();
+            const done = () => this.showMessage('已複製邀請連結', 1400);
+            if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, () => this.showMessage(link, 4000));
+            else this.showMessage(link, 4000);
         });
     }
 
@@ -343,7 +396,8 @@ class FishingGame {
 
         // 更新魚類管理器
         this.fishManager.update();
-        this.updateFishTide();
+        const isGuest = typeof Net !== 'undefined' && Net.isGuest();
+        if (!isGuest) this.updateFishTide();
         if (typeof FX !== 'undefined') FX.update();
 
         if (this.autoShoot) {
@@ -367,8 +421,8 @@ class FishingGame {
         // 更新連擊計時器
         this.updateComboTimer();
         
-        // 檢查BOSS生成
-        this.checkBossSpawn();
+        // 檢查BOSS生成（多人模式由主機負責）
+        if (!isGuest) this.checkBossSpawn();
         
         // 更新子彈
         this.updateBullets();
@@ -1498,6 +1552,7 @@ class FishingGame {
         this.bullets.forEach(bullet => bullet.draw(ctx));
         Utils.drawParticles(ctx, this.particles);
         this.effects.forEach(effect => effect.draw(ctx));
+        if (typeof Net !== 'undefined') Net.drawPeers(ctx);
         this.cannon.draw(ctx);
         ctx.restore();
 
@@ -1850,6 +1905,7 @@ class FishingGame {
         }
         this.createLockOnLaserEffect(muzzle.x, muzzle.y, target);
         this.createMiniLightningEffect(target.x, target.y);
+        if (typeof Net !== 'undefined') Net.localShot(target.x, target.y);
 
         const hitResult = this.fishManager.hitFish(target, damage);
         if (hitResult.score > 0) {
@@ -2015,6 +2071,10 @@ class FishingGame {
     }
 
     togglePause() {
+        if (typeof Net !== 'undefined' && Net.isOnline()) {
+            this.showMessage('多人模式無法暫停', 1400);
+            return;
+        }
         if (this.gameState === 'playing') {
             this.isPaused = !this.isPaused;
             const label = document.querySelector('#pauseBtn span');
@@ -2349,7 +2409,8 @@ class FishingGame {
         this.skills.freeze.active = true;
         this.skills.freeze.duration = GAME_CONFIG.SPECIAL_SKILLS.FREEZE.duration;
         
-        // 冰凍所有魚
+        // 冰凍所有魚（訪客通知主機，冰凍整個魚場）
+        if (typeof Net !== 'undefined' && Net.isGuest()) Net.localFreeze();
         this.fishManager.fishes.forEach(fish => {
             fish.freeze(GAME_CONFIG.SPECIAL_SKILLS.FREEZE.duration);
         });
@@ -2639,6 +2700,8 @@ class FishingGame {
     handleFishCaught(fish, scoreOverride = null, coinsOverride = null, options = {}) {
         if (!fish || fish._rewardHandled) return;
         fish._rewardHandled = true;
+        const net = typeof Net !== 'undefined' ? Net : null;
+        const remoteSeat = net && net.isHost() ? net.remoteSeat : null;
 
         // 檢查特殊能力
         if (fish.special) {
@@ -2648,6 +2711,13 @@ class FishingGame {
             }
         }
         
+        // 多人模式：訪客打死的魚，獎勵送給那位玩家
+        if (remoteSeat !== null) {
+            net.creditKill(remoteSeat, fish, coinsOverride !== null ? coinsOverride : Math.floor(fish.score / 2));
+            if (!options.alreadyRemoved) this.fishManager.removeFish(fish);
+            return;
+        }
+
         // 計算得分
         let score = scoreOverride !== null ? scoreOverride : fish.score;
         
@@ -2663,6 +2733,7 @@ class FishingGame {
         
         // 獲得金幣
         const coinReward = coinsOverride !== null ? coinsOverride : Math.floor(score / 2);
+        if (net && net.isHost()) net.creditKill(net.mySeat, fish, coinReward);
         if (!options.coinsAlreadyAdded) {
             this.coins += coinReward;
             this.totalWinAmount += coinReward;
@@ -2715,7 +2786,8 @@ class FishingGame {
                 break;
                 
             case 'multiplier':
-                // 倍數效果
+                // 倍數效果（訪客擊殺時只影響那位玩家，這裡不套用到主機）
+                if (typeof Net !== 'undefined' && Net.isHost() && Net.remoteSeat !== null) break;
                 this.items.doubleScore.active = true;
                 this.items.doubleScore.duration = 10000;
                 this.showMessage(`得分 ${effect.value} 倍！`);
@@ -2723,6 +2795,10 @@ class FishingGame {
                 
             case 'jackpot':
                 // 彩金效果
+                if (typeof Net !== 'undefined' && Net.isHost() && Net.remoteSeat !== null) {
+                    Net.sendBonus(Net.remoteSeat, effect.amount, fish.x, fish.y);
+                    break;
+                }
                 this.coins += effect.amount;
                 if (typeof FX !== 'undefined') FX.reward(fish.x, fish.y, effect.amount, { big: true, title: ['JACKPOT', '彩金獎勵'] });
                 break;
