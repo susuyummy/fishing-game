@@ -84,4 +84,33 @@ icons = {
 for name, (src, rect) in icons.items():
     main_blob(src.crop(rect)).save(os.path.join(out, name + '.png'), optimize=True)
 trim(Image.open(sorted(glob.glob(os.path.join(R, '*', 'Sprite__coin_gold__*')), key=os.path.getsize)[-1]).convert('RGBA')).save(os.path.join(out, 'ic_double.png'), optimize=True)
+# 捕魚網特效：把鎖定框的弧形與箭頭排成一圈
+t = tex('04_特效/*__fx_fort_target_Green__*')
+t.putalpha(t.getchannel('A').point(lambda v: 0 if v < 28 else v))  # 去掉會留下接縫的極淡光暈
+arc = t.copy()
+arc.paste((0, 0, 0, 0), (0, 0, 104, 104))  # 左上角是箭頭，弧形只取其餘部分
+tri = trim(t.crop((0, 0, 104, 104)))
+net = Image.new('RGBA', (512, 512))
+net.alpha_composite(arc, (256, 0)); net.alpha_composite(ImageOps.mirror(arc), (0, 0))
+net.alpha_composite(ImageOps.flip(arc), (256, 256)); net.alpha_composite(ImageOps.flip(ImageOps.mirror(arc)), (0, 256))
+for angle in (0, 90, 180, 270):
+    layer = Image.new('RGBA', (512, 512))
+    layer.alpha_composite(tri, (256 - tri.width // 2, 14))
+    net.alpha_composite(layer.rotate(angle, resample=Image.BICUBIC))
+net.save(os.path.join(out, 'net.png'), optimize=True)
+# 選單圖示：只取圖示上半部（下半部是內建文字）
+def top_part(sprite_name, ratio):
+    im = spr(sprite_name, (80, 76))
+    return trim(im.crop((17, 7, 63, int(im.height * ratio))))  # 只取圓框內的圖案
+menu = {
+    'mi_info': top_part('btn_function02_1', 0.62),
+    'mi_music': top_part('btn_function07_1', 0.62),
+    'mi_sound': top_part('btn_function10_1', 0.62),
+    'mi_sound_off': top_part('btn_function11_1', 0.62),
+    'mi_settings': main_blob(ui1.crop((300, 6, 356, 42))),
+    'mi_home': main_blob(ui1.crop((184, 344, 244, 391))),
+    'mi_play': main_blob(ui1.crop((0, 146, 48, 188))),
+}
+for name, im in menu.items():
+    im.save(os.path.join(out, name + '.png'), optimize=True)
 print('ok')

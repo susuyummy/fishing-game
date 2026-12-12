@@ -232,11 +232,11 @@ class Utils {
         net.style.top = (centerY - radius) + 'px';
         net.style.width = (radius * 2) + 'px';
         net.style.height = (radius * 2) + 'px';
-        net.style.backgroundImage = 'url("assets/images/icons/fishing-net.svg")';
+        net.style.backgroundImage = 'url("assets/images/art/net.png")';
         net.style.backgroundRepeat = 'no-repeat';
         net.style.backgroundPosition = 'center';
         net.style.backgroundSize = 'contain';
-        net.style.filter = 'drop-shadow(0 0 18px rgba(0, 255, 255, 0.85)) drop-shadow(0 0 12px rgba(255, 215, 0, 0.55))';
+        net.style.filter = 'drop-shadow(0 0 14px rgba(140, 255, 120, 0.8))';
         net.style.animation = 'net-expand 0.9s ease-out';
         net.style.zIndex = '85';
         net.style.pointerEvents = 'none';

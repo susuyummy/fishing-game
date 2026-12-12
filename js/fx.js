@@ -384,9 +384,10 @@ class SFX {
     static musicGain = null;
     static lastPlay = {};
     static files = {
-        bgm: 'bgm.ogg', shoot: 'shoot.ogg', hit: 'hit.ogg', coin: 'coin.ogg', coins: 'coins.ogg',
-        bigwin: 'bigwin.ogg', explode: 'explode.ogg', boss: 'boss.ogg', click: 'click.ogg', freeze: 'freeze.ogg', chips: 'chips.ogg'
+        bgm: 'bgm.mp3', bgm_boss: 'bgm_boss.mp3', shoot: 'shoot.mp3', hit: 'hit.mp3', coin: 'coin.mp3', coins: 'coins.mp3',
+        bigwin: 'bigwin.mp3', explode: 'explode.mp3', boss: 'boss.mp3', click: 'click.mp3', freeze: 'freeze.ogg', chips: 'chips.mp3'
     };
+    static track = 'bgm';
     // 舊程式的音效名稱對應
     static alias = {
         laserFire: 'shoot', cannonFire: 'shoot', lightning: 'shoot', bulletExplosion: 'explode',
@@ -408,7 +409,7 @@ class SFX {
                 .then(buf => this.ctx.decodeAudioData(buf))
                 .then(decoded => {
                     this.buffers[name] = decoded;
-                    if (name === 'bgm' && this.wantMusic) this.startMusic();
+                    if (name === this.track && this.wantMusic) this.startMusic();
                 })
                 .catch(() => {});
         });
@@ -436,14 +437,25 @@ class SFX {
 
     static startMusic() {
         this.wantMusic = true;
-        if (!this.musicEnabled || !this.ctx || !this.buffers.bgm || this.musicNode) return;
+        const buffer = this.buffers[this.track];
+        if (!this.musicEnabled || !this.ctx || !buffer || this.musicNode) return;
         this.musicGain = this.ctx.createGain();
         this.musicGain.gain.value = 0.32;
         this.musicNode = this.ctx.createBufferSource();
-        this.musicNode.buffer = this.buffers.bgm;
+        this.musicNode.buffer = buffer;
         this.musicNode.loop = true;
         this.musicNode.connect(this.musicGain).connect(this.master);
         this.musicNode.start();
+    }
+
+    // 切換背景音樂（'bgm' 一般、'bgm_boss' BOSS 出場時）
+    static setTrack(track) {
+        if (this.track === track) return;
+        this.track = track;
+        if (this.musicNode) {
+            this.stopMusic();
+            this.startMusic();
+        }
     }
 
     static stopMusic() {

@@ -818,7 +818,7 @@ button { font-family: inherit; cursor: pointer; border: none; }
 }
 #menuPanel button { color: #fff; font-size: 17px; padding: 6px; }
 #menuPanel button:hover { background: rgba(150, 120, 255, .25); }
-#menuPanel img { width: 40px; height: 42px; }
+#menuPanel img { width: 40px; height: 40px; object-fit: contain; }
 
 /* 技能 / 道具按鈕 */
 .side-column { gap: 6px; }

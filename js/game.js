@@ -2195,12 +2195,13 @@ class FishingGame {
         soundBtn.addEventListener('click', () => {
             SFX.enabled = !SFX.enabled;
             soundBtn.querySelector('span').textContent = SFX.enabled ? '音效：開' : '音效：關';
-            soundBtn.querySelector('img').src = `assets/images/ui/${SFX.enabled ? 'ic_sound' : 'ic_sound_off'}.png`;
+            soundBtn.querySelector('img').src = `assets/images/art/${SFX.enabled ? 'mi_sound' : 'mi_sound_off'}.png`;
         });
         const musicBtn = document.getElementById('musicBtn');
         musicBtn.addEventListener('click', () => {
             SFX.setMusic(!SFX.musicEnabled);
             musicBtn.querySelector('span').textContent = SFX.musicEnabled ? '音樂：開' : '音樂：關';
+            musicBtn.querySelector('img').style.opacity = SFX.musicEnabled ? '1' : '.4';
         });
         const paytable = document.getElementById('paytable');
         document.getElementById('paytableBtn').addEventListener('click', () => {
@@ -2799,6 +2800,7 @@ class FishingGame {
         if (!bar) return;
         const boss = this.fishManager?.fishes.find(f => f.isBoss && !f.isDead && !f.fleeing);
         bar.classList.toggle('hidden', !boss);
+        SFX.setTrack(boss ? 'bgm_boss' : 'bgm');
         if (boss) {
             const name = document.getElementById('bossName');
             if (name.textContent !== boss.name) name.textContent = boss.name;
