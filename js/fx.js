@@ -54,6 +54,7 @@ class GameAssets {
         });
         SCENES.forEach(name => list.push([`bg:${name}`, `assets/images/bg/${name}.jpg`]));
         ['coin', 'bubble_a', 'bubble_b', 'bubble_c'].forEach(name => list.push([`fx:${name}`, `assets/images/fx/${name}.png`]));
+        ['cannon_gold', 'cannon_purple', 'cannon_base'].forEach(name => list.push([`art:${name}`, `assets/images/art/${name}.png`]));
 
         let done = 0;
         const total = list.length;

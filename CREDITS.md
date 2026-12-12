@@ -9,6 +9,7 @@
 | 魚與 BOSS 游動動畫 | `assets/images/fish2d/` | `tools/sprite-pack/build_fish.py`：把逐格圖對齊頭部、轉成頭朝右的 24 格序列圖 |
 | 場景背景 | `assets/images/bg/coral.jpg`、`cave.jpg`、`bones.jpg` | `tools/sprite-pack/build_bg.py`：把前後景圖層疊成 1280×720 |
 | 介面（彩金牌、面板、按鈕、餘額牌、標誌、金幣） | `assets/images/art/`、`assets/images/fx/coin.png` | `tools/sprite-pack/build_ui.py`：從介面圖集裁切 |
+| 炮台、炮台底座、技能 / 道具圖示 | `assets/images/art/cannon_*.png`、`ic_*.png` | `tools/sprite-pack/build_cannon.py`：組裝炮台零件、裁切圖示 |
 
 ## 介面圖示（pzUH / GameArt2D，CC0）
 
@@ -20,12 +21,9 @@
 
 `assets/images/fx/bubble_*.png` 取自 [Fish Pack](https://opengameart.org/content/fish-pack-0)（Kenney，kenney.nl）。
 
-## 技能圖示（game-icons.net，CC BY 3.0）
+## 捕魚網特效圖示（game-icons.net，CC BY 3.0）
 
-技能 / 道具按鈕上的白色圖示（`assets/images/icons/`）取自 [game-icons.net](https://game-icons.net)，依 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用：
-
-- Lorc：snowflake-2、laser-blast、fishing-net、clover、bullets、cluster-bomb
-- Delapouite：crosshair、two-coins
+捕魚網技能的網子特效（`assets/images/icons/fishing-net.svg`）取自 [game-icons.net](https://game-icons.net) 的 fishing-net（作者 Lorc），依 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用。
 
 ## 音效與音樂
 

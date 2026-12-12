@@ -378,7 +378,58 @@ class Cannon {
         return ['#d9f6ff', '#3aa8ff', '#08356e', '80, 200, 255'];
     }
 
+    // 美術炮台：底座圓盤 + 依押注換外型（押注 50 以上換金色炮台），炮口朝上的圖整張旋轉
+    drawArtTurret(ctx) {
+        const imgs = (typeof GameAssets !== 'undefined') ? GameAssets.images : {};
+        const base = imgs['art:cannon_base'];
+        const gun = (this.power || 1) >= 50 ? imgs['art:cannon_gold'] : imgs['art:cannon_purple'];
+        if (!base || !gun) return false;
+        const glow = this.getTierColors()[3];
+        const recoil = this.recoilAnimation * 10;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const halo = ctx.createRadialGradient(0, 10, 20, 0, 10, 100);
+        halo.addColorStop(0, `rgba(${glow}, 0.35)`);
+        halo.addColorStop(1, `rgba(${glow}, 0)`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 10, 100, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.rotate(Date.now() * 0.0004);
+        ctx.drawImage(base, -80, -78, 160, 156);
+        ctx.restore();
+
+        ctx.save();
+        ctx.rotate(this.angle + Math.PI / 2);
+        ctx.translate(0, recoil);
+        const w = gun === imgs['art:cannon_gold'] ? 150 : 128;
+        const h = w * gun.height / gun.width;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 6;
+        ctx.drawImage(gun, -w / 2, -h * 0.62, w, h);
+        ctx.shadowColor = 'transparent';
+        if (this.muzzleFlash > 0) {
+            ctx.globalCompositeOperation = 'lighter';
+            const flash = ctx.createRadialGradient(0, -h * 0.62, 0, 0, -h * 0.62, 50);
+            flash.addColorStop(0, `rgba(255,255,255,${this.muzzleFlash})`);
+            flash.addColorStop(0.4, `rgba(${glow}, ${this.muzzleFlash * 0.8})`);
+            flash.addColorStop(1, `rgba(${glow}, 0)`);
+            ctx.fillStyle = flash;
+            ctx.beginPath();
+            ctx.arc(0, -h * 0.62, 50, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+        return true;
+    }
+
     drawCabinetTurret(ctx) {
+        if (this.drawArtTurret(ctx)) return;
         const [light, mid, dark, glow] = this.getTierColors();
         const t = Date.now() * 0.003;
         const recoil = this.recoilAnimation * 10;

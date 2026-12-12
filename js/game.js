@@ -208,7 +208,7 @@ class FishingGame {
     initializeGame() {
         // 初始化遊戲系統
         this.fishManager = new FishManager(this.canvas);
-        this.cannon = new Cannon(this.canvas.width / 2, this.canvas.height - 40);
+        this.cannon = new Cannon(this.canvas.width / 2, this.canvas.height - 58);
         this.bullets = [];
         this.particles = [];
         this.effects = [];
@@ -2246,10 +2246,10 @@ class FishingGame {
     createSkillButtons() {
         const column = document.getElementById('skillColumn');
         const skills = [
-            ['freeze', 'FREEZE', '冰凍', 'snowflake-2'],
-            ['bomb', 'BOMB', '炸彈', 'cluster-bomb'],
-            ['laser', 'LASER', '雷射砲', 'laser-blast'],
-            ['net', 'NET', '捕魚網', 'fishing-net']
+            ['freeze', 'FREEZE', '冰凍', 'ic_freeze'],
+            ['bomb', 'BOMB', '炸彈', 'ic_bomb'],
+            ['laser', 'LASER', '雷射砲', 'ic_laser'],
+            ['net', 'NET', '捕魚網', 'ic_net']
         ];
         skills.forEach(([key, cfgKey, label, icon]) => {
             const cost = GAME_CONFIG.SPECIAL_SKILLS[cfgKey]?.cost || 0;
@@ -2258,7 +2258,7 @@ class FishingGame {
             btn.className = 'skill-btn';
             btn.dataset.skill = key;
             btn.title = GAME_CONFIG.SPECIAL_SKILLS[cfgKey]?.description || label;
-            btn.innerHTML = `<img src="assets/images/icons/${icon}.svg" alt=""><span class="lbl">${label}</span><span class="cost">${cost}</span><i class="cd"></i>`;
+            btn.innerHTML = `<img src="assets/images/art/${icon}.png" alt=""><span class="lbl">${label}</span><span class="cost">${cost}</span><i class="cd"></i>`;
             btn.addEventListener('click', () => { SFX.play('click'); this.useSkill(key); });
             column.appendChild(btn);
         });
@@ -2267,9 +2267,9 @@ class FishingGame {
     createItemButtons() {
         const column = document.getElementById('itemColumn');
         const items = [
-            ['doubleScore', 'DOUBLE_SCORE', '雙倍', 'two-coins'],
-            ['luckyShot', 'LUCKY_SHOT', '幸運', 'clover'],
-            ['rapidFire', 'RAPID_FIRE', '連發', 'bullets']
+            ['doubleScore', 'DOUBLE_SCORE', '雙倍', 'ic_double'],
+            ['luckyShot', 'LUCKY_SHOT', '幸運', 'ic_lucky'],
+            ['rapidFire', 'RAPID_FIRE', '連發', 'ic_rapid']
         ];
         items.forEach(([key, cfgKey, label, icon]) => {
             const cost = GAME_CONFIG.ITEMS[cfgKey]?.cost || 0;
@@ -2278,7 +2278,7 @@ class FishingGame {
             btn.className = 'item-btn';
             btn.dataset.item = key;
             btn.title = GAME_CONFIG.ITEMS[cfgKey]?.description || label;
-            btn.innerHTML = `<img src="assets/images/icons/${icon}.svg" alt=""><span class="lbl">${label}</span><span class="cost">${cost}</span><i class="cd"></i>`;
+            btn.innerHTML = `<img src="assets/images/art/${icon}.png" alt=""><span class="lbl">${label}</span><span class="cost">${cost}</span><i class="cd"></i>`;
             btn.addEventListener('click', () => { SFX.play('click'); this.useItem(key); });
             column.appendChild(btn);
         });

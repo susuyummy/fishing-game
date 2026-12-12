@@ -49,7 +49,7 @@ function initializeGame() {
             if (game) {
                 // 重新調整遊戲元素位置
                 game.cannon.x = canvas.width / 2;
-                game.cannon.y = canvas.height - 40;
+                game.cannon.y = canvas.height - 58;
             }
         });
 
