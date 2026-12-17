@@ -464,15 +464,15 @@ const GAME_CONFIG = {
     ITEMS: {
         DOUBLE_SCORE: {
             name: '雙倍得分',
-            cost: 80,
+            cost: 300,
             duration: 15000,
-            description: '15秒內得分翻倍'
+            description: '15秒內捕到的金幣翻倍'
         },
         LUCKY_SHOT: {
             name: '幸運一擊',
             cost: 120,
             uses: 5,
-            description: '提高捕獲率到90%'
+            description: '接下來 5 發捕獲率 3 倍'
         },
         RAPID_FIRE: {
             name: '連發模式',
@@ -518,22 +518,14 @@ const GAME_CONFIG = {
         ]
     },
 
-    // 捕獲獎勵波動，讓小賠、小中、偶爾大中同時存在
+    // 捕魚機賠率：每條魚有固定倍率，捕到拿「倍率 × 押注」
+    // 每發的捕獲機率 = RTP ÷ 倍率，長期平均每押 100 拿回 92
     PAYOUT_SYSTEM: {
-        BASE_MULTIPLIER: 1.45,
-        TYPE_MULTIPLIERS: [1.1, 1.25, 1.55, 2.1, 3.0, 4.2, 4.8, 6.2, 8.5, 12],
-        RANDOM_TIERS: [
-            { name: 'MISS', multiplier: 0.35, weight: 18 },
-            { name: 'SMALL', multiplier: 0.75, weight: 30 },
-            { name: 'NORMAL', multiplier: 1.15, weight: 28 },
-            { name: 'GOOD', multiplier: 2.1, weight: 14 },
-            { name: 'BIG', multiplier: 4.2, weight: 7 },
-            { name: 'SUPER', multiplier: 9, weight: 2.4 },
-            { name: 'MEGA', multiplier: 24, weight: 0.6 }
-        ],
-        BOSS_MULTIPLIER: 3.5
+        RTP: 0.92,
+        ODDS: [2, 3, 5, 10, 20, 15, 12, 25, 50, 100],
+        BOSS_ODDS: 200
     },
-    
+
     // 彩金系統
     JACKPOT_SYSTEM: {
         BASE_AMOUNT: 10000,

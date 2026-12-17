@@ -114,3 +114,10 @@ menu = {
 for name, im in menu.items():
     im.save(os.path.join(out, name + '.png'), optimize=True)
 print('ok')
+
+# 技能 / 道具圓形按鈕框（Game302_UINoText_02）
+_ui2 = Image.open(glob.glob(os.path.join(R, "10_文字数字", 'Texture2D__Game302_UINoText_02__*.png'))[0]).convert('RGBA')
+for _name, _box in [('ring_item', (2, 79, 253, 325)), ('ring_skill_off', (13, 342, 333, 663)), ('ring_skill', (13, 690, 333, 1011))]:
+    _c = _ui2.crop(_box)
+    _c.thumbnail((200, 200), Image.LANCZOS)
+    _c.save(os.path.join(out, f'{_name}.png'), optimize=True)

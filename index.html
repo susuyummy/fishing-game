@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="theme-color" content="#020b1f">
     <title>神鍾賜福 - HTML5 捕魚機</title>
-    <link rel="stylesheet" href="css/style.css?v=20261212-mp2">
-    <link rel="stylesheet" href="css/effects.css?v=20261212-mp2">
+    <link rel="stylesheet" href="css/style.css?v=20261217-g">
+    <link rel="stylesheet" href="css/effects.css?v=20261217-g">
 </head>
 <body>
     <div id="gameContainer">
@@ -36,6 +36,7 @@
                 <div id="menuPanel" class="hidden">
                     <button id="pauseBtn"><img src="assets/images/art/mi_play.png" alt=""><span>暫停</span></button>
                     <button id="soundBtn"><img src="assets/images/art/mi_sound.png" alt=""><span>音效：開</span></button>
+                    <label id="volumeRow"><img src="assets/images/art/mi_sound.png" alt=""><span>音量</span><input id="volumeSlider" type="range" min="0" max="100" step="5"></label>
                     <button id="musicBtn"><img src="assets/images/art/mi_music.png" alt=""><span>音樂：開</span></button>
                     <button id="paytableBtn"><img src="assets/images/art/mi_info.png" alt=""><span>魚種賠率</span></button>
                     <button id="restartBtn"><img src="assets/images/art/mi_home.png" alt=""><span>重新開始</span></button>
@@ -92,9 +93,15 @@
 
             <!-- BOSS 來襲 -->
             <div id="bossWarning" class="hidden">
-                <div class="bw-stripe top"></div>
-                <div class="bw-text"><span class="warn-label">WARNING</span><span id="bossWarningName">BOSS 來襲</span></div>
-                <div class="bw-stripe bottom"></div>
+                <div class="bi-dim"></div>
+                <img class="bi-ring" src="assets/images/art/boss_ring.png" alt="">
+                <img class="bi-ring r2" src="assets/images/art/boss_ring.png" alt="">
+                <div class="bi-fish" id="bossIntroFish"></div>
+                <div class="bi-banner">
+                    <img class="bi-burst" src="assets/images/art/boss_burst.png" alt="">
+                    <img class="bi-splat" id="bossIntroSplat" src="assets/images/art/boss_splat_purple.png" alt="">
+                    <div class="bi-text"><span class="warn-label">BOSS 來襲</span><span id="bossWarningName"></span></div>
+                </div>
             </div>
 
             <!-- 魚潮來襲 -->
@@ -144,14 +151,15 @@
         </div>
     </div>
 
-    <script src="js/utils.js?v=20261212-mp2"></script>
-    <script src="js/fx.js?v=20261212-mp2"></script>
-    <script src="js/fish.js?v=20261212-mp2"></script>
-    <script src="js/cannon.js?v=20261212-mp2"></script>
-    <script src="js/bullet.js?v=20261212-mp2"></script>
-    <script src="js/fishManager.js?v=20261212-mp2"></script>
-    <script src="js/net.js?v=20261212-mp2"></script>
-    <script src="js/game.js?v=20261212-mp2"></script>
-    <script src="js/main.js?v=20261212-mp2"></script>
+    <script src="js/utils.js?v=20261217-g"></script>
+    <script src="js/fx.js?v=20261217-g"></script>
+    <script src="js/fish.js?v=20261217-g"></script>
+    <script src="js/cannon.js?v=20261217-g"></script>
+    <script src="js/bullet.js?v=20261217-g"></script>
+    <script src="js/fishManager.js?v=20261217-g"></script>
+    <script src="js/net.js?v=20261217-g"></script>
+    <script src="js/meta.js?v=20261217-g"></script>
+    <script src="js/game.js?v=20261217-g"></script>
+    <script src="js/main.js?v=20261217-g"></script>
 </body>
 </html>

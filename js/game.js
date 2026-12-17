@@ -301,6 +301,7 @@ class FishingGame {
                 SFX.play('chips', 0.6);
                 document.getElementById('loading').classList.add('hidden');
                 this.startGame();
+                if (typeof Meta !== 'undefined') Meta.start(this);
             };
             startBtn.addEventListener('click', begin);
             this.setupMultiplayerLobby(begin);
@@ -681,7 +682,7 @@ class FishingGame {
                 }
             }
             
-            const hitResult = this.fishManager.hitFish(fish, damage, guaranteedKill);
+            const hitResult = this.fishManager.hitFish(fish, damage, false, this.currentBet, guaranteedKill ? 3 : 1);
             
             if (hitResult.score > 0) {
                 this.addScore(hitResult.score);
@@ -1895,19 +1896,22 @@ class FishingGame {
     }
 
     fireLockOnLaser(muzzle, target, mode = 'manual') {
-        let damage = this.getLaserDamage(mode);
+        const damage = this.getLaserDamage(mode);
+        // 幸運一擊：這一發的捕獲機率變 3 倍
+        let luck = 1;
         if (this.items.luckyShot.active && this.items.luckyShot.uses > 0) {
-            damage = Math.max(damage, target.health || damage);
+            luck = 3;
             this.items.luckyShot.uses--;
             if (this.items.luckyShot.uses <= 0) {
                 this.items.luckyShot.active = false;
             }
         }
-        this.createLockOnLaserEffect(muzzle.x, muzzle.y, target);
-        this.createMiniLightningEffect(target.x, target.y);
+        this.sustainLaserBeam('me', () => this.cannon, target);
         if (typeof Net !== 'undefined') Net.localShot(target.x, target.y);
 
-        const hitResult = this.fishManager.hitFish(target, damage);
+        const hitResult = this.fishManager.hitFish(target, damage, false, this.currentBet, luck);
+        // 雙倍得分道具：捕到的金幣翻倍
+        if (hitResult.killed && this.items.doubleScore.active) hitResult.coins *= 2;
         if (hitResult.score > 0) {
             this.addScore(hitResult.score);
             this.gameStats.totalHits++;
@@ -1932,7 +1936,7 @@ class FishingGame {
             }
 
             this.showLightningDamage(target.x, target.y, Math.ceil(damage));
-            this.particles.push(...Utils.createParticles(target.x, target.y, 18, '#00FFFF'));
+            this.particles.push(...Utils.createParticles(target.x, target.y, 14, '#FF8AE0'));
 
             if (hitResult.killed) {
                 this.triggerChainReaction(target, damage);
@@ -1943,111 +1947,127 @@ class FishingGame {
         }
     }
 
-    createLockOnLaserEffect(startX, startY, target) {
+    // 持續雷射：射擊期間光束一直連在炮口和目標之間，停火後才淡出
+    sustainLaserBeam(key, getCannon, target) {
+        this.laserBeams = this.laserBeams || {};
+        let beam = this.laserBeams[key];
+        if (!beam || beam.shouldRemove) {
+            beam = {
+                getCannon,
+                endX: target.x,
+                endY: target.y,
+                target,
+                lastHit: 0,
+                alpha: 0,
+                t: 0,
+                shouldRemove: false,
+                update() {
+                    this.t++;
+                    if (this.target && !this.target.isDead) {
+                        this.endX = this.target.x;
+                        this.endY = this.target.y;
+                    }
+                    const firing = performance.now() - this.lastHit < 420;
+                    this.alpha = firing ? Math.min(1, this.alpha + 0.35) : this.alpha - 0.08;
+                    if (this.alpha <= 0) this.shouldRemove = true;
+                },
+                draw(ctx) {
+                    const c = this.getCannon();
+                    if (!c) return;
+                    const angle = Math.atan2(this.endY - c.y, this.endX - c.x);
+                    const sx = c.x + Math.cos(angle) * 88;
+                    const sy = c.y + Math.sin(angle) * 88;
+                    const a = Math.max(0, this.alpha);
+                    const wobble = 1 + Math.sin(this.t * 0.6) * 0.12;
+                    const line = (style, width, dash) => {
+                        ctx.strokeStyle = style;
+                        ctx.lineWidth = width * wobble;
+                        ctx.setLineDash(dash || []);
+                        if (dash) ctx.lineDashOffset = -this.t * 9;
+                        ctx.beginPath();
+                        ctx.moveTo(sx, sy);
+                        ctx.lineTo(this.endX, this.endY);
+                        ctx.stroke();
+                    };
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    ctx.lineCap = 'round';
+                    line(`rgba(255, 40, 160, ${0.22 * a})`, 30);
+                    line(`rgba(255, 70, 200, ${0.5 * a})`, 15);
+                    line(`rgba(255, 200, 245, ${0.55 * a})`, 9, [26, 34]);   // 流動的能量
+                    line(`rgba(255, 170, 235, ${0.85 * a})`, 6);
+                    line(`rgba(255, 255, 255, ${a})`, 2.5);
+                    ctx.setLineDash([]);
+                    [[sx, sy, 22], [this.endX, this.endY, 34]].forEach(([x, y, r0]) => {
+                        const r = r0 * (1 + Math.sin(this.t * 0.9) * 0.15);
+                        const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
+                        glow.addColorStop(0, `rgba(255, 255, 255, ${a})`);
+                        glow.addColorStop(0.35, `rgba(255, 110, 220, ${0.8 * a})`);
+                        glow.addColorStop(1, 'rgba(255, 40, 160, 0)');
+                        ctx.fillStyle = glow;
+                        ctx.beginPath();
+                        ctx.arc(x, y, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                    ctx.restore();
+                }
+            };
+            this.laserBeams[key] = beam;
+        }
+        beam.target = target;
+        if (!target.isDead) {
+            beam.endX = target.x;
+            beam.endY = target.y;
+        }
+        beam.lastHit = performance.now();
+        if (!this.effects.includes(beam)) this.effects.push(beam);
+    }
+
+    // 直線雷射光束（炮口 → 目標）
+    createLockOnLaserEffect(startX, startY, target, width = 1) {
         const effect = {
             startX,
             startY,
             target,
+            width,
             life: 1,
-            decay: 0.12,
-            pulse: 0,
-            jitterSeed: Math.random() * Math.PI * 2,
+            decay: 0.1,
             shouldRemove: false,
             update() {
                 this.life -= this.decay;
-                this.pulse += 0.52;
                 if (this.life <= 0) this.shouldRemove = true;
             },
             draw(ctx) {
                 const endX = this.target.x;
                 const endY = this.target.y;
-                const alpha = Math.max(0, this.life);
-                const dx = endX - this.startX;
-                const dy = endY - this.startY;
-                const distance = Math.max(1, Math.hypot(dx, dy));
-                const normalX = -dy / distance;
-                const normalY = dx / distance;
-                const segments = Math.max(5, Math.min(13, Math.floor(distance / 58)));
-                const boltPoints = [];
-
-                for (let i = 0; i <= segments; i++) {
-                    const t = i / segments;
-                    const fork = i === 0 || i === segments
-                        ? 0
-                        : Math.sin(this.pulse * 1.7 + this.jitterSeed + i * 2.4) * (10 + alpha * 8);
-                    boltPoints.push({
-                        x: this.startX + dx * t + normalX * fork,
-                        y: this.startY + dy * t + normalY * fork
-                    });
-                }
-
+                const a = Math.max(0, this.life);
+                const w = this.width * (0.45 + 0.55 * a);
+                const line = (style, lineWidth) => {
+                    ctx.strokeStyle = style;
+                    ctx.lineWidth = lineWidth * w;
+                    ctx.beginPath();
+                    ctx.moveTo(this.startX, this.startY);
+                    ctx.lineTo(endX, endY);
+                    ctx.stroke();
+                };
                 ctx.save();
                 ctx.globalCompositeOperation = 'lighter';
                 ctx.lineCap = 'round';
-                ctx.lineJoin = 'round';
+                line(`rgba(255, 40, 160, ${0.22 * a})`, 30);
+                line(`rgba(255, 70, 200, ${0.55 * a})`, 15);
+                line(`rgba(255, 170, 235, ${0.9 * a})`, 7);
+                line(`rgba(255, 255, 255, ${a})`, 2.5);
 
-                const beamGradient = ctx.createLinearGradient(this.startX, this.startY, endX, endY);
-                beamGradient.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-                beamGradient.addColorStop(0.35, `rgba(0, 255, 255, ${0.95 * alpha})`);
-                beamGradient.addColorStop(1, `rgba(255, 55, 210, ${0.88 * alpha})`);
-
-                ctx.strokeStyle = `rgba(0, 210, 255, ${0.2 * alpha})`;
-                ctx.lineWidth = 28;
+                // 命中點光暈
+                const r = 30 * this.width;
+                const glow = ctx.createRadialGradient(endX, endY, 0, endX, endY, r);
+                glow.addColorStop(0, `rgba(255, 255, 255, ${a})`);
+                glow.addColorStop(0.35, `rgba(255, 110, 220, ${0.8 * a})`);
+                glow.addColorStop(1, 'rgba(255, 40, 160, 0)');
+                ctx.fillStyle = glow;
                 ctx.beginPath();
-                boltPoints.forEach((point, index) => {
-                    if (index === 0) ctx.moveTo(point.x, point.y);
-                    else ctx.lineTo(point.x, point.y);
-                });
-                ctx.stroke();
-
-                ctx.strokeStyle = beamGradient;
-                ctx.lineWidth = 10 + Math.sin(this.pulse) * 2;
-                ctx.beginPath();
-                boltPoints.forEach((point, index) => {
-                    if (index === 0) ctx.moveTo(point.x, point.y);
-                    else ctx.lineTo(point.x, point.y);
-                });
-                ctx.stroke();
-
-                ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                boltPoints.forEach((point, index) => {
-                    if (index === 0) ctx.moveTo(point.x, point.y);
-                    else ctx.lineTo(point.x, point.y);
-                });
-                ctx.stroke();
-
-                for (let i = 1; i < boltPoints.length - 1; i += 2) {
-                    const point = boltPoints[i];
-                    const branchLength = 18 + Math.sin(this.pulse + i) * 8;
-                    const direction = (i % 4 === 1 ? 1 : -1);
-                    ctx.strokeStyle = `rgba(159, 241, 255, ${0.72 * alpha})`;
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    ctx.moveTo(point.x, point.y);
-                    ctx.lineTo(
-                        point.x + normalX * branchLength * direction + dx / distance * 9,
-                        point.y + normalY * branchLength * direction + dy / distance * 9
-                    );
-                    ctx.stroke();
-                }
-
-                ctx.strokeStyle = `rgba(255, 255, 255, ${0.9 * alpha})`;
-                ctx.lineWidth = 2;
-                for (let i = 0; i < 5; i++) {
-                    const angle = this.pulse + i * Math.PI * 0.4;
-                    ctx.beginPath();
-                    ctx.moveTo(endX + Math.cos(angle) * 16, endY + Math.sin(angle) * 16);
-                    ctx.lineTo(endX + Math.cos(angle) * 42, endY + Math.sin(angle) * 42);
-                    ctx.stroke();
-                }
-
-                ctx.strokeStyle = `rgba(0, 255, 255, ${alpha})`;
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.arc(endX, endY, 24 + (1 - alpha) * 30, 0, Math.PI * 2);
-                ctx.stroke();
+                ctx.arc(endX, endY, r, 0, Math.PI * 2);
+                ctx.fill();
                 ctx.restore();
             }
         };
@@ -2257,6 +2277,10 @@ class FishingGame {
             soundBtn.querySelector('span').textContent = SFX.enabled ? '音效：開' : '音效：關';
             soundBtn.querySelector('img').src = `assets/images/art/${SFX.enabled ? 'mi_sound' : 'mi_sound_off'}.png`;
         });
+        const volumeSlider = document.getElementById('volumeSlider');
+        volumeSlider.value = Math.round(SFX.volume * 100);
+        volumeSlider.addEventListener('input', () => SFX.setVolume(volumeSlider.value / 100));
+        volumeSlider.addEventListener('change', () => SFX.play('click'));
         const musicBtn = document.getElementById('musicBtn');
         musicBtn.addEventListener('click', () => {
             SFX.setMusic(!SFX.musicEnabled);
@@ -2290,7 +2314,7 @@ class FishingGame {
             card.innerHTML = `
                 ${thumb(row.sprite, row.gold, row.ice)}
                 <div class="pay-name">${row.name}</div>
-                <div class="pay-value">約 ${Utils.formatNumber(row.value)} 金幣</div>
+                <div class="pay-value">${row.value} 倍</div>
                 ${row.special ? `<div class="pay-note">${specialText[row.special] || ''}</div>` : ''}`;
             grid.appendChild(card);
         });
@@ -2299,7 +2323,7 @@ class FishingGame {
             const card = document.createElement('div');
             card.className = 'pay-card boss';
             card.innerHTML = `${thumb(sprite, gold, false)}
-                <div class="pay-name">${name}</div><div class="pay-value">BOSS · 高額獎金</div>`;
+                <div class="pay-name">${name}</div><div class="pay-value">BOSS · ${GAME_CONFIG.PAYOUT_SYSTEM.BOSS_ODDS} 倍</div>`;
             grid.appendChild(card);
         });
     }
@@ -2374,14 +2398,15 @@ class FishingGame {
             return;
         }
         
-        // 檢查金幣
-        if (this.coins < config.cost) {
+        // 檢查金幣（價格跟著押注走）
+        const skillCost = this.skillCost(skillName.toUpperCase());
+        if (this.coins < skillCost) {
             this.showMessage('金幣不足！');
             return;
         }
         
         // 扣除金幣
-        this.coins -= config.cost;
+        this.coins -= skillCost;
         
         // 執行技能
         switch (skillName) {
@@ -2431,9 +2456,10 @@ class FishingGame {
         return { x: this.canvas.width / 2, y: this.canvas.height * 0.55 };
     }
 
-    applySkillDamage(fish, damage) {
+    // 技能：把技能花的錢平分到每條被打到的魚上當押注
+    applySkillDamage(fish, damage, stake = 0) {
         if (!fish || fish.isDead) return;
-        const hitResult = this.fishManager.hitFish(fish, damage);
+        const hitResult = this.fishManager.hitFish(fish, damage, false, stake);
         if (hitResult.score > 0) {
             this.addScore(hitResult.score);
         }
@@ -2449,6 +2475,19 @@ class FishingGame {
         }
     }
     
+    // 技能、道具價格跟著押注走：押注 5 是原價，押越大越貴
+    betScale() {
+        return Math.max(1, this.currentBet / 5);
+    }
+
+    skillCost(cfgKey) {
+        return Math.round((GAME_CONFIG.SPECIAL_SKILLS[cfgKey]?.cost || 0) * this.betScale());
+    }
+
+    itemCost(cfgKey) {
+        return Math.round((GAME_CONFIG.ITEMS[cfgKey]?.cost || 0) * this.betScale());
+    }
+
     activateBomb() {
         const bombRadius = Math.max(220, GAME_CONFIG.SPECIAL_SKILLS.BOMB.radius);
         const impact = this.getSkillImpactPoint();
@@ -2457,13 +2496,9 @@ class FishingGame {
         Utils.createExplosion(impact.x, impact.y);
         
         // 傷害範圍內的魚
-        this.fishManager.fishes.forEach(fish => {
-            const distance = Utils.getDistance(fish.x, fish.y, impact.x, impact.y);
-            if (distance <= bombRadius) {
-                const damage = Math.max(90, this.currentBet * 18);
-                this.applySkillDamage(fish, damage);
-            }
-        });
+        const hits = this.fishManager.fishes.filter(fish => Utils.getDistance(fish.x, fish.y, impact.x, impact.y) <= bombRadius);
+        const stake = this.skillCost('BOMB') / Math.max(1, hits.length);
+        hits.forEach(fish => this.applySkillDamage(fish, Math.max(90, this.currentBet * 18), stake));
         
         this.showMessage('爆彈技能啟動！');
     }
@@ -2480,9 +2515,10 @@ class FishingGame {
             .sort((a, b) => b.score - a.score)
             .slice(0, 6);
         
+        const stake = this.skillCost('LASER') / Math.max(1, targets.length);
         targets.forEach(target => {
-            Utils.createChainLightning(this.cannon.x, this.cannon.y, target.x, target.y, 1, 0, true);
-            this.applySkillDamage(target, Math.max(120, this.currentBet * 22));
+            this.createLockOnLaserEffect(this.cannon.x, this.cannon.y, target, 1.8);
+            this.applySkillDamage(target, Math.max(120, this.currentBet * 22), stake);
         });
         
         this.skills.laser.active = false;
@@ -2497,17 +2533,9 @@ class FishingGame {
         Utils.createNetEffect(impact.x, impact.y, netRadius);
         
         // 捕獲範圍內的魚
-        this.fishManager.fishes.forEach(fish => {
-            const distance = Utils.getDistance(fish.x, fish.y, impact.x, impact.y);
-            if (distance <= netRadius) {
-                if (!fish.isBoss && Math.random() < 0.9) {
-                    fish.die();
-                    this.handleFishCaught(fish);
-                } else {
-                    this.applySkillDamage(fish, Math.max(70, this.currentBet * 12));
-                }
-            }
-        });
+        const hits = this.fishManager.fishes.filter(fish => Utils.getDistance(fish.x, fish.y, impact.x, impact.y) <= netRadius);
+        const stake = this.skillCost('NET') / Math.max(1, hits.length);
+        hits.forEach(fish => this.applySkillDamage(fish, Math.max(70, this.currentBet * 12), stake));
         
         this.showMessage('捕魚網展開！');
     }
@@ -2562,15 +2590,17 @@ class FishingGame {
         console.log(`道具配置:`, config);
         console.log(`當前金幣: ${this.coins}, 需要金幣: ${config.cost}`);
         
-        // 檢查金幣
-        if (this.coins < config.cost) {
-            console.log('金幣不足，顯示提示');
+        // 有商城買的道具卡就先用卡，沒有才扣金幣
+        // 道具卡抵原價（押注 5 的價格），押注更高要補差額
+        const fullCost = this.itemCost(configKey);
+        const hasCard = typeof Meta !== 'undefined' && Meta.cards(itemName) > 0;
+        const pay = hasCard ? Math.max(0, fullCost - config.cost) : fullCost;
+        if (this.coins < pay) {
             this.showMessage('金幣不足！');
             return;
         }
-        
-        // 扣除金幣
-        this.coins -= config.cost;
+        if (hasCard) Meta.useCard(itemName);
+        this.coins -= pay;
         console.log(`扣除金幣後餘額: ${this.coins}`);
         
         // 執行道具效果
@@ -2658,30 +2688,31 @@ class FishingGame {
     }
     
     // 新增：檢查彩金
+    // 每捕到一條魚抽一次彩金，押注越大機率越高；三個獎池對應上方三塊彩金牌
     checkJackpot() {
-        const jackpotConfig = GAME_CONFIG.JACKPOT_SYSTEM;
-        
-        if (Math.random() < jackpotConfig.WIN_PROBABILITY) {
-            const multiplier = jackpotConfig.MULTIPLIERS[
-                Math.floor(Math.random() * jackpotConfig.MULTIPLIERS.length)
-            ];
-            const winAmount = this.jackpot.amount * multiplier;
-            
-            this.coins += winAmount;
-            this.jackpot.lastWin = winAmount;
-            
-            if (typeof FX !== 'undefined') {
-                const tgt = FX.balanceTarget();
-                FX.reward(tgt.x, tgt.y - 140, winAmount, { big: true, title: ['JACKPOT', '彩金大獎'] });
-            }
-            
-            // 重置彩金獎池
-            this.jackpot.amount = jackpotConfig.BASE_AMOUNT;
-            
-            return true;
+        const bet = this.currentBet || 1;
+        const grand = this.jackpot.amount;
+        const pools = [
+            { id: 'grand', chance: 2.2e-6, amount: grand, title: ['GRAND', '巨獎彩金'] },
+            { id: 'major', chance: 1.6e-5, amount: grand * 0.18 + 1000, title: ['MAJOR', '大獎彩金'] },
+            { id: 'mini', chance: 1.8e-4, amount: grand * 0.035 + 200, title: ['MINI', '迷你彩金'] }
+        ];
+        const pool = pools.find(p => Math.random() < p.chance * bet);
+        if (!pool) return false;
+
+        const winAmount = Math.floor(pool.amount);
+        this.coins += winAmount;
+        this.totalWinAmount += winAmount;
+        this.jackpot.lastWin = winAmount;
+        if (typeof FX !== 'undefined') {
+            const tgt = FX.balanceTarget();
+            FX.reward(tgt.x, tgt.y - 140, winAmount, { big: true, title: pool.title });
         }
-        
-        return false;
+        // 開出的獎池從獎池裡扣掉，巨獎直接重置
+        if (pool.id === 'grand') this.jackpot.amount = GAME_CONFIG.JACKPOT_SYSTEM.BASE_AMOUNT;
+        else this.jackpot.amount = Math.max(GAME_CONFIG.JACKPOT_SYSTEM.BASE_AMOUNT, grand - winAmount);
+        if (this.jpDisplay) this.jpDisplay = {};
+        return true;
     }
     
     // 新增：顯示消息
@@ -2761,19 +2792,19 @@ class FishingGame {
     
     // 新增：處理特殊效果
     handleSpecialEffect(effect, fish) {
+        // 打死這條魚的人押多少（訪客打死的看他的押注）
+        const remote = typeof Net !== 'undefined' && Net.isHost() && Net.remoteSeat !== null;
+        const killerBet = remote ? (Net.players[Net.remoteSeat]?.b || 1) : this.currentBet;
         switch (effect.type) {
             case 'explosion':
-                // 爆炸效果
+                // 爆炸：附近的魚各用打死者的押注再抽一次捕獲，不是白送
                 Utils.createExplosion(fish.x, fish.y);
-                this.fishManager.fishes.forEach(otherFish => {
-                    const distance = Utils.getDistance(fish.x, fish.y, otherFish.x, otherFish.y);
-                    if (distance <= effect.radius && otherFish !== fish) {
-                        const result = otherFish.takeDamage(effect.damage);
-                        if (result.killed) {
-                            this.handleFishCaught(otherFish);
-                        }
-                    }
-                });
+                this.fishManager.fishes.filter(other => other !== fish && !other.isDead && !other.isBoss
+                    && Utils.getDistance(fish.x, fish.y, other.x, other.y) <= effect.radius)
+                    .forEach(other => {
+                        const result = this.fishManager.hitFish(other, effect.damage, false, killerBet);
+                        if (result.killed) this.handleFishCaught(other, result.score, result.coins, { alreadyRemoved: true });
+                    });
                 break;
                 
             case 'freeze':
@@ -2789,12 +2820,13 @@ class FishingGame {
                 // 倍數效果（訪客擊殺時只影響那位玩家，這裡不套用到主機）
                 if (typeof Net !== 'undefined' && Net.isHost() && Net.remoteSeat !== null) break;
                 this.items.doubleScore.active = true;
-                this.items.doubleScore.duration = 10000;
-                this.showMessage(`得分 ${effect.value} 倍！`);
+                this.items.doubleScore.duration = Math.max(this.items.doubleScore.duration || 0, 3000);
+                this.showMessage(`3 秒內贏分 ${effect.value} 倍！`);
                 break;
                 
             case 'jackpot':
-                // 彩金效果
+                // 彩金效果：押注的 20 倍
+                effect.amount = killerBet * 20;
                 if (typeof Net !== 'undefined' && Net.isHost() && Net.remoteSeat !== null) {
                     Net.sendBonus(Net.remoteSeat, effect.amount, fish.x, fish.y);
                     break;
@@ -2840,12 +2872,15 @@ class FishingGame {
             const skill = this.skills[name];
             const config = GAME_CONFIG.SPECIAL_SKILLS[cfgKeys[name]] || {};
             const cooling = skill.cooldown > 0;
-            btn.disabled = cooling || (config.cost && this.coins < config.cost);
+            const skillCost = this.skillCost(cfgKeys[name]);
+            btn.disabled = cooling || (skillCost && this.coins < skillCost);
+            const costEl = btn.querySelector('.cost');
+            if (costEl && costEl.textContent !== String(skillCost)) costEl.textContent = skillCost;
             btn.classList.toggle('cooling', cooling);
             const cd = btn.querySelector('.cd');
             if (cd) {
                 const pct = cooling ? Math.min(100, skill.cooldown / (skill.maxCooldown || 1) * 100) : 0;
-                cd.style.height = pct + '%';
+                cd.style.setProperty('--p', pct);
                 cd.textContent = cooling ? Math.ceil(skill.cooldown / 1000) : '';
             }
         });
@@ -2857,12 +2892,16 @@ class FishingGame {
             const item = this.items[name];
             const config = GAME_CONFIG.ITEMS[itemCfg[name]] || {};
             btn.classList.toggle('active', !!item.active);
-            btn.disabled = !item.active && config.cost && this.coins < config.cost;
+            const cards = typeof Meta !== 'undefined' ? Meta.cards(name) : 0;
+            const fullCost = this.itemCost(itemCfg[name]);
+            const pay = cards > 0 ? Math.max(0, fullCost - (config.cost || 0)) : fullCost;
+            btn.disabled = !item.active && pay > 0 && this.coins < pay;
+            btn.classList.toggle('has-card', !item.active && cards > 0);
             const cost = btn.querySelector('.cost');
             if (cost) {
                 const text = item.active
                     ? (item.duration > 0 ? `${Math.ceil(item.duration / 1000)}s` : item.uses > 0 ? `${item.uses}次` : '')
-                    : String(config.cost || '');
+                    : cards > 0 ? `卡×${cards}` : String(fullCost);
                 if (cost.textContent !== text) cost.textContent = text;
             }
         });
@@ -2889,11 +2928,13 @@ class FishingGame {
         const grand = this.jackpot.amount;
         const targets = { jpMini: grand * 0.035 + 200, jpMajor: grand * 0.18 + 1000, jpGrand: grand };
         this.jpDisplay = this.jpDisplay || {};
+        // 其他玩家也在押注：獎池每秒都慢慢往上長
+        this.jackpot.amount += 0.08 + Math.random() * 0.25;
         Object.entries(targets).forEach(([id, value]) => {
             const shown = this.jpDisplay[id] ?? value;
-            // 彩金數字持續跳動，往目標值靠攏
-            const next = shown + Math.max(0.37, (value - shown) * 0.08);
-            this.jpDisplay[id] = next > value + 50 ? value : next;
+            // 只往上滾到目標值，中獎重置後才會掉下來
+            const next = value < shown - 1 ? value : shown + Math.max(0, value - shown) * 0.1;
+            this.jpDisplay[id] = next;
             const el = document.getElementById(id);
             const text = Utils.formatNumber(Math.floor(this.jpDisplay[id]));
             if (el && el.textContent !== text) el.textContent = text;

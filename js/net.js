@@ -168,7 +168,7 @@ const Net = {
         if (!msg || typeof msg !== 'object') return;
         switch (msg.t) {
             case 'hit':
-                this.applyRemoteHit(seat, msg.id, Number(msg.d) || 0, !!msg.l);
+                this.applyRemoteHit(seat, msg.id, Number(msg.d) || 0, Number(msg.s) || 0, Number(msg.k) || 1, !!msg.x2);
                 break;
             case 'shot':
                 this.showPeerShot(seat, msg.x, msg.y);
@@ -186,15 +186,19 @@ const Net = {
         }
     },
 
-    applyRemoteHit(seat, id, damage, lucky) {
+    // 主機：訪客的一發也照同一套賠率規則判定（押注 stake、幸運倍數 luck）
+    applyRemoteHit(seat, id, damage, stake, luck, doubled) {
         const game = this.game;
         const fish = game.fishManager.fishes.find(f => f.id === id && !f.isDead);
-        if (!fish || damage <= 0) return;
-        const dmg = lucky ? Math.max(damage, fish.health) : Math.min(damage, 5000);
+        if (!fish) return;
+        const maxBet = GAME_CONFIG.BET_SYSTEM?.MAX_BET || 1000;
+        const safeStake = Math.min(Math.max(0, stake), maxBet * 40);
+        const safeLuck = Math.min(3, Math.max(1, luck));
         this.remoteSeat = seat;
         try {
-            const result = game.fishManager.hitFish(fish, dmg);
+            const result = game.fishManager.hitFish(fish, Math.min(damage, 5000), false, safeStake, safeLuck);
             if (result.killed) {
+                if (doubled) result.coins *= 2;
                 if (fish === game.autoLaserTarget) game.autoLaserTarget = null;
                 game.handleFishCaught(fish, result.score, result.coins, { alreadyRemoved: true });
             }
@@ -374,12 +378,13 @@ const Net = {
     },
 
     // 訪客打中魚：只顯示受擊閃光，傷害交給主機判定
-    guestHit(fish, damage, guaranteedKill) {
+    guestHit(fish, damage, stake = 0, luck = 1) {
         const miss = { score: 0, coins: 0, killed: false, fish };
         if (!fish || fish.isDead || !fish.netProxy) return miss;
         fish.hitFlash = 8;
-        const lucky = guaranteedKill || damage >= fish.health * 0.999;
-        this.send({ t: 'hit', id: fish.id, d: Math.round(damage * 10) / 10, l: lucky ? 1 : 0 });
+        if (stake <= 0) return miss;   // 沒押錢的波及傷害不送給主機
+        const doubled = this.game.items?.doubleScore?.active;
+        this.send({ t: 'hit', id: fish.id, d: Math.round(damage * 10) / 10, s: Math.round(stake * 100) / 100, k: luck, x2: doubled ? 1 : 0 });
         return miss;
     },
 
@@ -483,8 +488,7 @@ const Net = {
         c.angle = Math.atan2(y - c.y, x - c.x);
         c.recoilAnimation = 1;
         c.muzzleFlash = 1;
-        const muzzle = { x: c.x + Math.cos(c.angle) * 80, y: c.y + Math.sin(c.angle) * 80 };
-        this.game.createLockOnLaserEffect(muzzle.x, muzzle.y, { x, y });
+        this.game.sustainLaserBeam(`p${seat}`, () => this.peerCannon(seat)?.cannon, { x, y });
     },
 
     showOtherWin(seat, x, y, coins) {

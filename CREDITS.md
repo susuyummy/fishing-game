@@ -10,6 +10,9 @@
 | 場景背景 | `assets/images/bg/coral.jpg`、`cave.jpg`、`bones.jpg` | `tools/sprite-pack/build_bg.py`：把前後景圖層疊成 1280×720 |
 | 介面（彩金牌、面板、按鈕、餘額牌、標誌、金幣） | `assets/images/art/`、`assets/images/fx/coin.png` | `tools/sprite-pack/build_ui.py`：從介面圖集裁切 |
 | 炮台、炮台底座、技能 / 道具圖示、選單圖示、捕魚網特效 | `assets/images/art/cannon_*.png`、`ic_*.png`、`mi_*.png`、`net.png` | `tools/sprite-pack/build_cannon.py`：組裝炮台零件、裁切圖示 |
+| BOSS 出場特效（標題底圖、光芒、光圈） | `assets/images/art/boss_*.png` | `tools/sprite-pack/build_boss_intro.py` |
+| 技能 / 道具圓形按鈕框 | `assets/images/art/ring_*.png` | `tools/sprite-pack/build_cannon.py` |
+| 簽到、VIP、通行證、商城介面 | `assets/images/meta/` | `tools/sprite-pack/build_meta.py` |
 | 背景音樂與音效（冰凍音效除外） | `assets/audio/*.mp3` | `tools/sprite-pack/build_audio.sh`：WAV 轉 MP3 |
 
 ## 氣泡（Kenney，CC0）

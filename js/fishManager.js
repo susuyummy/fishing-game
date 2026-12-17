@@ -440,37 +440,40 @@ class FishManager {
     }
 
     // 擊中魚類
-    hitFish(fish, damage, guaranteedKill = false) {
+    // 捕魚機規則：每發子彈押多少（stake），就依魚的倍率決定捕獲機率
+    // 捕獲機率 = 回報率 ÷ 倍率，捕到拿「倍率 × 押注」，所以長期平均拿回約 RTP 成
+    // 傷害只影響血條外觀，傷害再高也不會更容易捕到
+    hitFish(fish, damage, guaranteedKill = false, stake = 0, luck = 1) {
         // 訪客：擊殺由主機判定
-        if (typeof Net !== 'undefined' && Net.isGuest()) return Net.guestHit(fish, damage, guaranteedKill);
-        let result;
-        
-        if (guaranteedKill) {
-            // 幸運一擊：直接擊殺魚類
-            result = fish.die();
-            result.killed = true;
-        } else {
-            result = fish.takeDamage(damage);
+        if (typeof Net !== 'undefined' && Net.isGuest()) return Net.guestHit(fish, damage, stake, guaranteedKill ? 3 : luck);
+        const miss = { score: 0, coins: 0, killed: false, fish };
+        if (!fish || fish.isDead) return miss;
+
+        const odds = this.fishOdds(fish);
+        const rtp = GAME_CONFIG.PAYOUT_SYSTEM?.RTP || 0.92;
+        const chance = stake > 0 ? Math.min(1, rtp / odds * luck) : 0;
+        const killed = guaranteedKill || Math.random() < chance;
+
+        if (killed) {
+            fish.die();
+            const coinReward = Math.max(1, Math.round(odds * (stake || 0)));
+            fish.lastPayoutTier = odds >= 50 ? 'MEGA' : odds >= 20 ? 'SUPER' : odds >= 10 ? 'BIG' : 'NORMAL';
+            return { score: fish.score, coins: coinReward, killed: true, fish };
         }
-        
-        if (result.killed) {
-            // 魚類死亡，給予分數和金幣獎勵
-            const coinReward = this.calculateCoinReward(fish);
-            return {
-                score: fish.score,
-                coins: coinReward,
-                killed: true,
-                fish: fish
-            };
-        } else {
-            // 未死亡，給予少量分數獎勵，不給金幣
-            return {
-                score: Math.floor(fish.score * 0.1),
-                coins: 0,
-                killed: false,
-                fish: fish
-            };
+
+        // 沒捕到：血條往下掉，但永遠留一點，捕獲只看機率
+        if (damage > 0) {
+            const floor = Math.max(1, fish.maxHealth * 0.06);
+            fish.health = Math.max(floor, fish.health - damage * 0.35);
+            fish.hitFlash = 8;
         }
+        return { score: Math.floor(fish.score * 0.1), coins: 0, killed: false, fish };
+    }
+
+    // 魚的倍率：捕到可拿押注的幾倍
+    fishOdds(fish) {
+        if (fish.isBoss) return fish.odds || GAME_CONFIG.PAYOUT_SYSTEM?.BOSS_ODDS || 200;
+        return (GAME_CONFIG.PAYOUT_SYSTEM?.ODDS || [])[fish.type] || 2;
     }
 
     // 計算金幣獎勵

@@ -368,7 +368,7 @@ class GameAssets {
             sprite: FISH_ART.byType[index],
             ice: FISH_ART.iceTypes.includes(index),
             gold: FISH_ART.goldTypes.includes(index),
-            value: Math.round(type.score * (payout.BASE_MULTIPLIER || 1) * ((payout.TYPE_MULTIPLIERS || [])[index] || 1)),
+            value: (payout.ODDS || [])[index] || 2,
             special: type.special
         }));
     }
@@ -395,13 +395,25 @@ class SFX {
     };
     static minGap = { shoot: 70, hit: 60, coin: 45, coins: 120, explode: 120 };
 
+    // 音量 0~1，記在瀏覽器裡（預設 0.4，比以前小聲）
+    static volume = (() => {
+        const v = parseFloat(localStorage.getItem('fishVolume'));
+        return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.4;
+    })();
+
+    static setVolume(v) {
+        this.volume = Math.min(1, Math.max(0, v));
+        localStorage.setItem('fishVolume', String(this.volume));
+        if (this.master) this.master.gain.value = this.volume;
+    }
+
     static init() {
         if (this.ctx) return;
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         this.ctx = new AC();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.7;
+        this.master.gain.value = this.volume;
         this.master.connect(this.ctx.destination);
         Object.entries(this.files).forEach(([name, file]) => {
             fetch(`assets/audio/${file}`)
@@ -440,7 +452,7 @@ class SFX {
         const buffer = this.buffers[this.track];
         if (!this.musicEnabled || !this.ctx || !buffer || this.musicNode) return;
         this.musicGain = this.ctx.createGain();
-        this.musicGain.gain.value = 0.32;
+        this.musicGain.gain.value = 0.26;
         this.musicNode = this.ctx.createBufferSource();
         this.musicNode.buffer = buffer;
         this.musicNode.loop = true;
@@ -623,16 +635,35 @@ class FX {
         }
     }
 
+    // BOSS 出場：暗場、光圈、BOSS 放大登場、美術標題底圖
     static bossWarning(name) {
         const box = document.getElementById('bossWarning');
         if (!box) return;
-        document.getElementById('bossWarningName').textContent = `${name} 來襲`;
+        const splat = { '招財錦鯉王': 'red', '機甲戰艦': 'blue', '雷霆機甲': 'purple' }[name] || 'purple';
+        document.getElementById('bossWarningName').textContent = name;
+        document.getElementById('bossIntroSplat').src = `assets/images/art/boss_splat_${splat}.png`;
+        const key = FISH_ART.bosses[name];
+        const fishEl = document.getElementById('bossIntroFish');
+        const sprite = key && GameAssets.sprites[key];
+        if (sprite && sprite.R) {
+            const frames = sprite.frames || 24;
+            const ratio = sprite.R.fw / sprite.R.fh;
+            const w = Math.min(560, 300 * ratio);
+            fishEl.style.width = `${w}px`;
+            fishEl.style.height = `${w / ratio}px`;
+            fishEl.style.backgroundImage = `url('assets/images/fish2d/${key}.png')`;
+            fishEl.style.backgroundSize = `${frames * 100}% 100%`;
+            fishEl.style.animationTimingFunction = `cubic-bezier(.2, 1.4, .4, 1), steps(${frames})`;
+            fishEl.style.display = '';
+        } else {
+            fishEl.style.display = 'none';
+        }
         box.classList.remove('hidden', 'show');
         void box.offsetWidth;
         box.classList.add('show');
         SFX.play('boss', 0.8);
         clearTimeout(this.bossHide);
-        this.bossHide = setTimeout(() => box.classList.add('hidden'), 2800);
+        this.bossHide = setTimeout(() => box.classList.add('hidden'), 3400);
     }
 
     static banner(id, ms = 2200) {
