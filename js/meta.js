@@ -1,5 +1,8 @@
 // 遊戲外圍系統：每日簽到、VIP 等級、通行證、商城、救濟金
-// 全部用遊戲金幣運作，進度存在瀏覽器（localStorage）
+// 商城、黃金通行證只能用真錢（新台幣）買，VIP 看累積儲值；遊戲幣只用來射魚
+// 金流還沒串接：Meta.payment 設成付款函式之前，按購買只會顯示「尚未開放」
+// 串接方式：Meta.payment = (product) => Promise，付款成功 resolve 後會呼叫 Meta.grant(product) 發貨
+// 注意：真正上線時，發貨和玩家餘額必須由自己的伺服器確認，不能只靠瀏覽器
 const Meta = {
     KEY: 'fishMeta',
     data: null,
@@ -8,22 +11,31 @@ const Meta = {
     tab: null,
 
     SIGN: [200, 300, 500, 800, 1000, 1500, 3000],
-    VIP: [0, 2000, 8000, 25000, 60000, 150000, 400000, 1000000, 3000000],
+    VIP: [0, 30, 300, 1000, 3000, 10000, 30000, 100000, 300000],   // 累積儲值（新台幣）
     PASS_LEVELS: 30,
     PASS_XP: 800,
-    PASS_PRICE: 5000,
+    PASS_NTD: 290,
     RELIEF: 1000,
     CARDS: {
         doubleScore: { name: '雙倍卡', icon: 'ic_double' },
         luckyShot: { name: '幸運卡', icon: 'ic_lucky' },
         rapidFire: { name: '連發卡', icon: 'ic_rapid' }
     },
-    SHOP: [
-        { id: 'double10', name: '雙倍卡 ×10', desc: '15 秒內贏分翻倍，10 次', icon: 'art/ic_double', price: 2400, give: { card: 'doubleScore', n: 10 }, was: 3000 },
-        { id: 'lucky10', name: '幸運卡 ×10', desc: '捕獲率 3 倍，每次 5 發', icon: 'art/ic_lucky', price: 900, give: { card: 'luckyShot', n: 10 }, was: 1200 },
-        { id: 'rapid10', name: '連發卡 ×10', desc: '10 秒內射速翻倍，10 次', icon: 'art/ic_rapid', price: 450, give: { card: 'rapidFire', n: 10 }, was: 600 },
-        { id: 'bag', name: '幸運福袋', desc: '隨機 200 ~ 10,000 金幣', icon: 'meta/luckybag', price: 1000, give: { bag: true } },
-        { id: 'combo', name: '豪華道具包', desc: '三種道具卡各 5 張', icon: 'meta/day_big', price: 2000, give: { combo: 5 }, was: 2400 }
+    payment: null,
+    // 儲值金幣（新台幣）
+    TOPUP: [
+        { id: 'c30', ntd: 30, coins: 3000, tag: '首儲雙倍' },
+        { id: 'c150', ntd: 150, coins: 16000 },
+        { id: 'c300', ntd: 300, coins: 33000, tag: '熱門' },
+        { id: 'c990', ntd: 990, coins: 115000 },
+        { id: 'c3290', ntd: 3290, coins: 400000, tag: '最划算' }
+    ],
+    // 禮包（新台幣）
+    PACKS: [
+        { id: 'first', name: '首儲禮包', ntd: 30, desc: '5,000 金幣＋道具卡各 3 張', icon: 'meta/day_big', give: { coins: 5000, combo: 3 }, once: true, tag: '限購 1 次' },
+        { id: 'daily', name: '每日特惠', ntd: 60, desc: '12,000 金幣＋雙倍卡 ×3', icon: 'meta/day', give: { coins: 12000, card: 'doubleScore', n: 3 }, daily: true, tag: '每天 1 次' },
+        { id: 'cards', name: '豪華道具包', ntd: 90, desc: '三種道具卡各 10 張', icon: 'art/ic_lucky', give: { combo: 10 } },
+        { id: 'bag', name: '幸運福袋', ntd: 60, desc: '隨機 3,000 ~ 100,000 金幣', icon: 'meta/luckybag', give: { bag: true } }
     ],
 
     // ---------- 存檔 ----------
@@ -31,10 +43,10 @@ const Meta = {
         let d = {};
         try { d = JSON.parse(localStorage.getItem(this.KEY)) || {}; } catch (e) { d = {}; }
         this.data = Object.assign({
-            coins: null, lastSign: '', streak: 0, vipExp: 0, vipGift: '',
+            coins: null, lastSign: '', streak: 0, topup: 0, vipGift: '', bought: {},
             passXp: 0, passPremium: false, passFree: [], passPrem: [],
             cards: { doubleScore: 0, luckyShot: 0, rapidFire: 0 },
-            dealDay: '', dealBought: '', relief: ''
+            relief: ''
         }, d);
     },
 
@@ -49,8 +61,25 @@ const Meta = {
         return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
     },
 
+    // 測試模式：還沒串金流前，所有購買都走「測試付款」，不收錢、直接發貨
+    // 串好真的金流後，把 Meta.payment 換成真的付款函式，測試模式就會自動關掉
+    isPayTest() {
+        return !this.livePayment;
+    },
+    livePayment: false,
+
+    testPayment(product) {
+        return new Promise(resolve => {
+            this.notice('測試付款', `「${product.name || this.describeTopup(product)}」${this.ntd(product.ntd)}<br>這是測試模式，不會真的扣款。`, [
+                { text: '確認付款（測試）', cls: 'gold', onClick: () => resolve(true) },
+                { text: '取消', cls: 'purple', onClick: () => resolve(false) }
+            ]);
+        });
+    },
+
     start(game) {
         if (this.game) return;
+        if (!this.payment && this.isPayTest()) this.payment = (p) => this.testPayment(p);
         this.game = game;
         this.load();
         if (typeof this.data.coins === 'number' && this.data.coins >= 0) game.coins = this.data.coins;
@@ -70,11 +99,8 @@ const Meta = {
         const delta = bet - this.lastBet;
         this.lastBet = bet;
         if (delta > 0) {
-            const vipBefore = this.vipLevel();
             const passBefore = this.passLevel();
-            this.data.vipExp += delta;
             this.data.passXp += delta;
-            if (this.vipLevel() > vipBefore) this.toast(`恭喜升級 VIP ${this.vipLevel()}！`);
             if (this.passLevel() > passBefore) this.toast(`通行證升到 ${this.passLevel()} 級，有獎勵可以領！`);
         }
         // 救濟金：金幣低於最低押注，每天一次
@@ -109,12 +135,12 @@ const Meta = {
     // ---------- 規則 ----------
     vipLevel() {
         let lv = 0;
-        this.VIP.forEach((need, i) => { if (this.data.vipExp >= need) lv = i; });
+        this.VIP.forEach((need, i) => { if (this.data.topup >= need) lv = i; });
         return lv;
     },
     vipSignBonus(lv = this.vipLevel()) { return lv * 10; },          // 簽到加成 %
     vipGiftAmount(lv = this.vipLevel()) { return lv * 300; },        // 每日禮包
-    vipDiscount(lv = this.vipLevel()) { return Math.min(24, lv * 3); }, // 商城折扣 %
+    vipTopupBonus(lv = this.vipLevel()) { return Math.min(16, lv * 2); }, // 儲值加贈 %
 
     passLevel() { return Math.min(this.PASS_LEVELS, Math.floor(this.data.passXp / this.PASS_XP)); },
     passReward(lv, premium) {
@@ -143,12 +169,12 @@ const Meta = {
         return this.canSign() ? streak % 7 : (streak - 1) % 7;
     },
 
-    price(item) { return Math.round(item.price * (100 - this.vipDiscount()) / 100); },
-    deal() {
-        // 今日特惠：每天換一個道具包，打五折
-        const idx = new Date().getDate() % 3;
-        const base = this.SHOP[idx];
-        return { ...base, id: 'deal', name: base.name, price: Math.round(base.was / 2), was: base.was };
+    ntd(n) { return `NT$ ${Utils.formatNumber(n)}`; },
+    soldOut(p) {
+        const b = this.data.bought[p.id];
+        if (p.once) return !!b;
+        if (p.daily) return b === this.today();
+        return false;
     },
 
     cards(name) { return this.data?.cards?.[name] || 0; },
@@ -244,7 +270,7 @@ const Meta = {
         set('sign', this.canSign());
         set('vip', this.vipLevel() > 0 && this.data.vipGift !== this.today());
         set('pass', this.passClaimable() > 0);
-        set('shop', this.data.dealBought !== this.today());
+        set('shop', !this.soldOut(this.PACKS[1]));
         const lv = document.getElementById('metaVipLv');
         if (lv) lv.textContent = `VIP${this.vipLevel()}`;
         if (this.tab && !document.getElementById('metaModal').classList.contains('hidden')) {
@@ -306,24 +332,24 @@ const Meta = {
         const lv = this.vipLevel();
         const max = this.VIP.length - 1;
         const next = this.VIP[Math.min(max, lv + 1)];
-        const pct = lv >= max ? 100 : Math.min(100, (this.data.vipExp - this.VIP[lv]) / (next - this.VIP[lv]) * 100);
+        const pct = lv >= max ? 100 : Math.min(100, (this.data.topup - this.VIP[lv]) / (next - this.VIP[lv]) * 100);
         const giftReady = lv > 0 && this.data.vipGift !== this.today();
         const rows = this.VIP.map((need, i) => `<tr class="${i === lv ? 'cur' : ''}">
-            <td>VIP ${i}</td><td>${Utils.formatNumber(need)}</td><td>${i ? `+${this.vipSignBonus(i)}%` : '-'}</td>
-            <td>${i ? Utils.formatNumber(this.vipGiftAmount(i)) : '-'}</td><td>${i ? `${100 - this.vipDiscount(i)} 折`.replace(/(\d)(\d) 折/, '$1.$2 折').replace('.0 折', ' 折') : '-'}</td></tr>`).join('');
+            <td>VIP ${i}</td><td>${need ? this.ntd(need) : '-'}</td><td>${i ? `+${this.vipSignBonus(i)}%` : '-'}</td>
+            <td>${i ? Utils.formatNumber(this.vipGiftAmount(i)) : '-'}</td><td>${i ? `+${this.vipTopupBonus(i)}%` : '-'}</td></tr>`).join('');
         return `<div class="vip-wrap">
             <div class="vip-card">
                 <div class="vip-badge">VIP<b>${lv}</b></div>
                 <div class="vip-bar"><i style="width:${pct}%"></i></div>
-                <div class="vip-need">${lv >= max ? '已達最高等級' : `再押注 ${Utils.formatNumber(next - this.data.vipExp)} 金幣升到 VIP ${lv + 1}`}</div>
+                <div class="vip-need">${lv >= max ? '已達最高等級' : `累積儲值 ${this.ntd(this.data.topup)}，再儲值 ${this.ntd(next - this.data.topup)} 升到 VIP ${lv + 1}`}</div>
                 <ul class="vip-perks">
                     <li>簽到獎勵 <b>+${this.vipSignBonus()}%</b></li>
                     <li>每日禮包 <b>${Utils.formatNumber(this.vipGiftAmount())}</b> 金幣</li>
-                    <li>商城折扣 <b>${this.vipDiscount()}%</b></li>
+                    <li>儲值加贈 <b>${this.vipTopupBonus()}%</b> 金幣</li>
                 </ul>
-                <button class="meta-btn gold" data-act="vipgift" ${giftReady ? '' : 'disabled'}>${lv === 0 ? '升到 VIP1 解鎖禮包' : giftReady ? '領取每日禮包' : '今天已領取'}</button>
+                <button class="meta-btn gold" data-act="vipgift" ${giftReady ? '' : 'disabled'}>${lv === 0 ? '儲值即可成為 VIP' : giftReady ? '領取每日禮包' : '今天已領取'}</button>
             </div>
-            <div class="vip-table"><table><thead><tr><th>等級</th><th>累積押注</th><th>簽到加成</th><th>每日禮包</th><th>商城折扣</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="vip-table"><table><thead><tr><th>等級</th><th>累積儲值</th><th>簽到加成</th><th>每日禮包</th><th>儲值加贈</th></tr></thead><tbody>${rows}</tbody></table></div>
         </div>`;
     },
 
@@ -352,33 +378,40 @@ const Meta = {
                 <div class="pass-xp">${Utils.formatNumber(inLv)} / ${Utils.formatNumber(this.PASS_XP)}（押注 1 金幣 = 1 經驗）</div>
                 ${this.data.passPremium
                     ? '<span class="pass-owned">已開通黃金通行證</span>'
-                    : `<button class="meta-btn red" data-act="buypass">開通黃金通行證 <img src="assets/images/art/coin.png" alt="">${Utils.formatNumber(this.PASS_PRICE)}</button>`}
+                    : `<button class="meta-btn red" data-act="buypass">開通黃金通行證 ${this.ntd(this.PASS_NTD)}</button>`}
             </div>
             <div class="pass-rows"><div class="pass-label"><span>免費</span><span class="gold">黃金</span></div><div class="pass-track">${cols.join('')}</div></div>
             <div class="meta-foot">${this.coinLine()}<button class="meta-btn gold" data-act="passall" ${this.passClaimable() ? '' : 'disabled'}>一鍵領取（${this.passClaimable()}）</button></div>`;
     },
 
     renderShop() {
-        const disc = this.vipDiscount();
-        const deal = this.deal();
-        const dealDone = this.data.dealBought === this.today();
-        const card = (item, special) => {
-            const price = special ? item.price : this.price(item);
-            const sold = special && dealDone;
-            return `<div class="shop-item${special ? ' deal' : ''}">
-                ${special ? '<div class="shop-ribbon">今日 5 折</div>' : ''}
-                <img class="shop-pic" src="assets/images/${item.icon}.png" alt="">
-                <div class="shop-name">${item.name}</div>
-                <div class="shop-desc">${item.desc}</div>
-                ${item.was ? `<div class="shop-was">原價 ${Utils.formatNumber(item.was)}</div>` : '<div class="shop-was">&nbsp;</div>'}
-                <button class="meta-btn ${special ? 'red' : 'purple'}" data-act="buy" data-id="${item.id}" ${sold ? 'disabled' : ''}>
-                    ${sold ? '今日已購買' : `<img src="assets/images/art/coin.png" alt="">${Utils.formatNumber(price)}`}
-                </button>
+        const bonus = this.vipTopupBonus();
+        const first = !this.data.topup;
+        const coinCards = this.TOPUP.map(p => {
+            const coins = Math.round(p.coins * (first && p.id === 'c30' ? 2 : 1) * (100 + bonus) / 100);
+            return `<div class="shop-item topup">
+                ${p.tag ? `<div class="shop-ribbon">${p.tag}</div>` : ''}
+                <img class="shop-pic" src="assets/images/art/coin.png" alt="">
+                <div class="shop-name">${Utils.formatNumber(coins)}</div>
+                <div class="shop-desc">金幣${bonus ? `（含 VIP 加贈 ${bonus}%）` : ''}</div>
+                <button class="meta-btn gold" data-act="buy" data-id="${p.id}">${this.ntd(p.ntd)}</button>
             </div>`;
-        };
+        }).join('');
+        const packCards = this.PACKS.map(p => {
+            const sold = this.soldOut(p);
+            return `<div class="shop-item pack">
+                ${p.tag ? `<div class="shop-ribbon">${p.tag}</div>` : ''}
+                <img class="shop-pic" src="assets/images/${p.icon}.png" alt="">
+                <div class="shop-name">${p.name}</div>
+                <div class="shop-desc">${p.desc}</div>
+                <button class="meta-btn red" data-act="buy" data-id="${p.id}" ${sold ? 'disabled' : ''}>${sold ? '已購買' : this.ntd(p.ntd)}</button>
+            </div>`;
+        }).join('');
         const owned = Object.entries(this.CARDS).map(([k, c]) => `<span><img src="assets/images/art/${c.icon}.png" alt="">${c.name} ×${this.cards(k)}</span>`).join('');
-        return `<div class="shop-grid">${card(deal, true)}${this.SHOP.map(i => card(i, false)).join('')}</div>
-            <div class="meta-foot">${this.coinLine()}<div class="shop-owned">${owned}</div>${disc ? `<span class="meta-note">VIP 折扣 ${disc}%</span>` : ''}</div>`;
+        const test = typeof this.payment === 'function' && this.isPayTest() ? '<span class="pay-test">測試模式・不會真的扣款</span>' : '';
+        return `<div class="shop-section">儲值金幣${test}</div><div class="shop-grid topups">${coinCards}</div>
+            <div class="shop-section">禮包</div><div class="shop-grid packs">${packCards}</div>
+            <div class="meta-foot">${this.coinLine()}<div class="shop-owned">${owned}</div></div>`;
     },
 
     onAction(e) {
@@ -397,10 +430,7 @@ const Meta = {
             d.vipGift = this.today();
             this.give({ coins: this.vipGiftAmount() }, `VIP ${this.vipLevel()} 每日禮包`);
         } else if (act === 'buypass' && !d.passPremium) {
-            if (!this.pay(this.PASS_PRICE)) return;
-            d.passPremium = true;
-            this.save();
-            this.celebrate('黃金通行證', '開通成功');
+            this.checkout({ id: 'pass', name: '黃金通行證', ntd: this.PASS_NTD });
         } else if (act === 'pass') {
             this.claimPass(+btn.dataset.lv, btn.dataset.prem === '1');
         } else if (act === 'passall') {
@@ -419,7 +449,8 @@ const Meta = {
             Object.entries(cards).forEach(([k, n]) => { d.cards[k] += n; });
             this.give({ coins }, '通行證獎勵');
         } else if (act === 'buy') {
-            this.buy(btn.dataset.id);
+            const p = this.TOPUP.find(x => x.id === btn.dataset.id) || this.PACKS.find(x => x.id === btn.dataset.id);
+            if (p && !this.soldOut(p)) this.checkout(p);
         }
         this.render();
     },
@@ -431,43 +462,70 @@ const Meta = {
         this.give(this.passReward(lv, prem), `通行證第 ${lv} 級`);
     },
 
-    pay(amount) {
-        if (this.game.coins < amount) {
-            this.toast('金幣不足！');
-            return false;
+    // ---------- 真錢購買 ----------
+    // 金流還沒串接：Meta.payment 是 null 時只顯示「尚未開放」，不會收任何錢
+    checkout(product) {
+        if (typeof this.payment !== 'function') {
+            this.notice('儲值尚未開放', `「${product.name || this.describeTopup(product)}」售價 ${this.ntd(product.ntd)}。金流還在串接中，目前無法付款，開放後就能購買。`);
+            return;
         }
-        this.game.coins -= amount;
-        this.game.updateUI();
-        return true;
+        Promise.resolve(this.payment(product))
+            .then(ok => { if (ok !== false) this.grant(product); })
+            .catch(() => this.notice('付款沒有完成', '這筆沒有扣款，請再試一次。'));
     },
 
-    buy(id) {
+    describeTopup(p) { return `${Utils.formatNumber(p.coins)} 金幣`; },
+
+    // 付款成功後發貨
+    grant(product) {
         const d = this.data;
-        let item;
-        let price;
-        if (id === 'deal') {
-            if (d.dealBought === this.today()) return;
-            item = this.deal();
-            price = item.price;
-        } else {
-            item = this.SHOP.find(i => i.id === id);
-            if (!item) return;
-            price = this.price(item);
-        }
-        if (!this.pay(price)) return;
-        if (id === 'deal') d.dealBought = this.today();
-        const g = item.give;
-        if (g.card) {
-            this.give({ card: g.card, n: g.n }, '購買成功');
-        } else if (g.combo) {
-            Object.keys(this.CARDS).forEach(k => { d.cards[k] += g.combo; });
+        d.topup += product.ntd;
+        d.bought[product.id] = product.daily ? this.today() : true;
+        if (product.id === 'pass') {
+            d.passPremium = true;
             this.save();
-            this.celebrate(`三種道具卡各 ×${g.combo}`, '購買成功');
-        } else if (g.bag) {
-            // 福袋：大多小獎，少數大獎
-            const roll = Math.random();
-            const coins = roll < 0.6 ? Utils.randomInt(200, 900) : roll < 0.9 ? Utils.randomInt(900, 2500) : roll < 0.98 ? Utils.randomInt(2500, 6000) : 10000;
-            this.give({ coins }, '福袋開出');
+            this.celebrate('黃金通行證', '開通成功');
+        } else if (product.coins) {
+            const first = d.topup === product.ntd && product.id === 'c30';
+            const coins = Math.round(product.coins * (first ? 2 : 1) * (100 + this.vipTopupBonus()) / 100);
+            this.give({ coins }, '儲值成功');
+        } else if (product.give) {
+            const g = product.give;
+            if (g.combo) Object.keys(this.CARDS).forEach(k => { d.cards[k] += g.combo; });
+            if (g.card) d.cards[g.card] += g.n;
+            let coins = g.coins || 0;
+            if (g.bag) {
+                const roll = Math.random();
+                coins = roll < 0.6 ? Utils.randomInt(3000, 6000) : roll < 0.9 ? Utils.randomInt(6000, 15000) : roll < 0.98 ? Utils.randomInt(15000, 40000) : 100000;
+            }
+            if (coins) this.give({ coins }, `${product.name}`);
+            else { this.save(); this.celebrate(product.desc, product.name); }
         }
+        this.render();
+    },
+
+    notice(title, text, buttons = null) {
+        let box = document.getElementById('metaNotice');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'metaNotice';
+            document.getElementById('metaModal').appendChild(box);
+        }
+        const list = buttons || [{ text: '知道了', cls: 'gold' }];
+        box.innerHTML = `<div class="mn-card"><div class="mn-title">${title}</div><div class="mn-text">${text}</div><div class="mn-row"></div></div>`;
+        const row = box.querySelector('.mn-row');
+        list.forEach(b => {
+            const btn = document.createElement('button');
+            btn.className = `meta-btn ${b.cls}`;
+            btn.textContent = b.text;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                SFX.play('click');
+                box.classList.add('hidden');
+                if (b.onClick) b.onClick();
+            });
+            row.appendChild(btn);
+        });
+        box.classList.remove('hidden');
     }
 };
