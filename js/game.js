@@ -292,9 +292,11 @@ class FishingGame {
             progress.style.width = '100%';
             text.textContent = '點擊開始，祝您滿載而歸！';
             startBtn.classList.remove('hidden');
+            this.setupHallPick();
             let started = false;
             const begin = () => {
                 if (started) return;
+                if (!this.enterHall()) return;
                 started = true;
                 SFX.unlock();
                 SFX.startMusic();
@@ -306,6 +308,54 @@ class FishingGame {
             startBtn.addEventListener('click', begin);
             this.setupMultiplayerLobby(begin);
         });
+    }
+
+    // 一般廳 / 至尊廳：決定押注範圍
+    savedCoins() {
+        try {
+            const c = JSON.parse(localStorage.getItem('fishMeta') || '{}').coins;
+            return typeof c === 'number' ? c : this.coins;
+        } catch (e) { return this.coins; }
+    }
+
+    setupHallPick() {
+        const box = document.getElementById('hallPick');
+        if (!box) return;
+        box.classList.remove('hidden');
+        this.hall = localStorage.getItem('fishHall') === 'supreme' && this.savedCoins() >= GAME_CONFIG.BET_SYSTEM.HALLS.supreme.need ? 'supreme' : 'normal';
+        const sync = () => box.querySelectorAll('.hall-card').forEach(b => b.classList.toggle('on', b.dataset.hall === this.hall));
+        box.querySelectorAll('.hall-card').forEach(btn => btn.addEventListener('click', () => {
+            SFX.play('click');
+            const hall = GAME_CONFIG.BET_SYSTEM.HALLS[btn.dataset.hall];
+            const status = document.getElementById('loadingText');
+            if (this.savedCoins() < hall.need) {
+                status.textContent = `金幣要有 ${Utils.formatNumber(hall.need)} 才能進入${hall.name}`;
+                return;
+            }
+            this.hall = btn.dataset.hall;
+            status.textContent = `已選擇${hall.name}，點擊開始，祝您滿載而歸！`;
+            sync();
+        }));
+        sync();
+    }
+
+    // 套用所選遊戲廳的押注範圍；金幣不夠進至尊廳時回到一般廳
+    enterHall() {
+        const halls = GAME_CONFIG.BET_SYSTEM.HALLS;
+        let key = this.hall || 'normal';
+        if (this.savedCoins() < halls[key].need) key = 'normal';
+        const hall = halls[key];
+        this.hall = key;
+        localStorage.setItem('fishHall', key);
+        GAME_CONFIG.BET_SYSTEM.MIN_BET = hall.min;
+        GAME_CONFIG.BET_SYSTEM.MAX_BET = hall.max;
+        GAME_CONFIG.BET_SYSTEM.DEFAULT_BET = hall.def;
+        this.currentBet = hall.def;
+        const input = document.getElementById('currentBet');
+        if (input) { input.min = hall.min; input.max = hall.max; input.value = hall.def; }
+        document.getElementById('gameArea')?.classList.toggle('hall-supreme', key === 'supreme');
+        setTimeout(() => this.showMessage(`歡迎來到${hall.name}`, 1800), 600);
+        return true;
     }
 
     // 載入畫面的多人大廳：建立 / 加入房間
@@ -2189,12 +2239,14 @@ class FishingGame {
 
     // 新增：增加賭注
     increaseBet() {
-        this.setBet(this.currentBet + 1);
+        const opts = GAME_CONFIG.BET_SYSTEM.BET_OPTIONS;
+        this.setBet(opts.find(v => v > this.currentBet) ?? this.currentBet + 1);
     }
 
     // 新增：減少賭注
     decreaseBet() {
-        this.setBet(this.currentBet - 1);
+        const opts = GAME_CONFIG.BET_SYSTEM.BET_OPTIONS;
+        this.setBet([...opts].reverse().find(v => v < this.currentBet) ?? this.currentBet - 1);
     }
 
     // 舊的updateUI方法已移除，使用下面的新版本
@@ -2676,6 +2728,9 @@ class FishingGame {
         boss.vx = spawn.vx || Utils.random(-bossType.speed * 0.7, bossType.speed * 0.7);
         boss.vy = spawn.vy || Utils.random(-bossType.speed * 0.7, bossType.speed * 0.7);
         boss.angle = Utils.getAngle(0, 0, boss.vx, boss.vy);
+        // 先快速游進畫面（原本速度 0.2 要游 20 秒以上才進得來，期間完全打不到）
+        boss.bossEntering = true;
+        boss.bossEnterFrames = 0;
         this.fishManager.addBoss(boss);
         
         this.bossSystem.activeBoss = boss;
@@ -2693,9 +2748,9 @@ class FishingGame {
         const bet = this.currentBet || 1;
         const grand = this.jackpot.amount;
         const pools = [
-            { id: 'grand', chance: 2.2e-6, amount: grand, title: ['GRAND', '巨獎彩金'] },
-            { id: 'major', chance: 1.6e-5, amount: grand * 0.18 + 1000, title: ['MAJOR', '大獎彩金'] },
-            { id: 'mini', chance: 1.8e-4, amount: grand * 0.035 + 200, title: ['MINI', '迷你彩金'] }
+            { id: 'grand', chance: 4e-7, amount: grand, title: ['GRAND', '巨獎彩金'] },
+            { id: 'major', chance: 3e-6, amount: grand * 0.18 + 1000, title: ['MAJOR', '大獎彩金'] },
+            { id: 'mini', chance: 2e-5, amount: grand * 0.035 + 200, title: ['MINI', '迷你彩金'] }
         ];
         const pool = pools.find(p => Math.random() < p.chance * bet);
         if (!pool) return false;

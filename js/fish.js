@@ -174,6 +174,28 @@ class Fish {
             this.glowDirection = 1;
         }
 
+        // BOSS 出場：先快速游進畫面，到中間一帶再慢下來
+        if (this.bossEntering) {
+            const dx = this.centerX - this.x, dy = this.centerY - this.y;
+            const d = Math.hypot(dx, dy);
+            const W = 1280, H = 720, r = this.radius * 0.6;
+            const inside = this.x > r && this.x < W - r && this.y > r && this.y < H - r;
+            if (d < 30 || (inside && this.bossEnterFrames > 90) || ++this.bossEnterFrames > 600) {
+                this.bossEntering = false;
+            } else {
+                const v = 2.4;
+                this.vx = dx / d * v;
+                this.vy = dy / d * v;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.angle = Utils.getAngle(0, 0, this.vx, this.vy);
+                return;
+            }
+            const sp = this.speed || 0.3;
+            this.vx = dx / (d || 1) * sp;
+            this.vy = dy / (d || 1) * sp;
+        }
+
         // 根據移動模式更新位置
         switch (this.movementType) {
             case 0:

@@ -129,9 +129,7 @@ class FishManager {
         }
         
         // Boss魚隨機生成
-        if (this.bossSpawnTimer >= this.bossSpawnInterval && !this.currentBoss && !this.suspendBoss && Math.random() < 0.45) {
-            this.spawnBossFish();
-        }
+        // 舊的「大王魷魚」BOSS 已停用：BOSS 只由 game.spawnBoss 生成（招財錦鯉王、機甲戰艦、雷霆機甲）
         if (this.bossSpawnTimer >= this.bossSpawnInterval) {
             this.bossSpawnTimer = 0;
             this.bossSpawnInterval = Utils.randomInt(1500, 4200);
@@ -462,9 +460,11 @@ class FishManager {
         }
 
         // 沒捕到：血條往下掉，但永遠留一點，捕獲只看機率
+        // 每發扣的血量跟捕獲機率成正比，平均打到該捕的發數時血條剛好見底，不會卡在底部
         if (damage > 0) {
-            const floor = Math.max(1, fish.maxHealth * 0.06);
-            fish.health = Math.max(floor, fish.health - damage * 0.35);
+            const floor = Math.max(1, fish.maxHealth * 0.04);
+            const drop = fish.maxHealth * Math.max(chance, 0.002) * 0.85;
+            fish.health = Math.max(floor, fish.health - drop);
             fish.hitFlash = 8;
         }
         return { score: Math.floor(fish.score * 0.1), coins: 0, killed: false, fish };

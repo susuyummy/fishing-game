@@ -191,7 +191,7 @@ const Net = {
         const game = this.game;
         const fish = game.fishManager.fishes.find(f => f.id === id && !f.isDead);
         if (!fish) return;
-        const maxBet = GAME_CONFIG.BET_SYSTEM?.MAX_BET || 1000;
+        const maxBet = 1000; // 至尊廳上限，房主和訪客可能在不同廳
         const safeStake = Math.min(Math.max(0, stake), maxBet * 40);
         const safeLuck = Math.min(3, Math.max(1, luck));
         this.remoteSeat = seat;

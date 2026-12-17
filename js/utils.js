@@ -391,6 +391,11 @@ const GAME_CONFIG = {
     BET_SYSTEM: {
         INITIAL_COINS: 1000,
         DEFAULT_BET: 5,
+        // 遊戲廳：一般廳押注 1~100；至尊廳押注 100~1000，要有 20,000 金幣才能進
+        HALLS: {
+            normal: { name: '一般廳', min: 1, max: 100, def: 5, need: 0 },
+            supreme: { name: '至尊廳', min: 100, max: 1000, def: 100, need: 20000 }
+        },
         MIN_BET: 1,
         MAX_BET: 1000,
         BET_OPTIONS: [1, 2, 5, 10, 20, 50, 100, 200, 300, 500, 1000]

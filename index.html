@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="theme-color" content="#020b1f">
     <title>神鍾賜福 - HTML5 捕魚機</title>
-    <link rel="stylesheet" href="css/style.css?v=20261217-k">
-    <link rel="stylesheet" href="css/effects.css?v=20261217-k">
+    <link rel="stylesheet" href="css/style.css?v=20261217-p">
+    <link rel="stylesheet" href="css/effects.css?v=20261217-p">
 </head>
 <body>
     <div id="gameContainer">
@@ -136,6 +136,14 @@
                     </div>
                     <div id="progressBar"><div id="progress"></div></div>
                     <p id="loadingText">正在載入遊戲資源…</p>
+                    <div id="hallPick" class="hidden">
+                        <button class="hall-card normal on" data-hall="normal">
+                            <b>一般廳</b><span>押注 1 ~ 100</span><i>適合新手</i>
+                        </button>
+                        <button class="hall-card supreme" data-hall="supreme">
+                            <b>至尊廳</b><span>押注 100 ~ 1,000</span><i>需 20,000 金幣</i>
+                        </button>
+                    </div>
                     <button id="startBtn" class="jelly-btn green big hidden">單人遊戲</button>
                     <div id="multiplayer" class="hidden">
                         <div class="mp-title">多人搶魚（最多 3 人）</div>
@@ -151,15 +159,15 @@
         </div>
     </div>
 
-    <script src="js/utils.js?v=20261217-k"></script>
-    <script src="js/fx.js?v=20261217-k"></script>
-    <script src="js/fish.js?v=20261217-k"></script>
-    <script src="js/cannon.js?v=20261217-k"></script>
-    <script src="js/bullet.js?v=20261217-k"></script>
-    <script src="js/fishManager.js?v=20261217-k"></script>
-    <script src="js/net.js?v=20261217-k"></script>
-    <script src="js/meta.js?v=20261217-k"></script>
-    <script src="js/game.js?v=20261217-k"></script>
-    <script src="js/main.js?v=20261217-k"></script>
+    <script src="js/utils.js?v=20261217-p"></script>
+    <script src="js/fx.js?v=20261217-p"></script>
+    <script src="js/fish.js?v=20261217-p"></script>
+    <script src="js/cannon.js?v=20261217-p"></script>
+    <script src="js/bullet.js?v=20261217-p"></script>
+    <script src="js/fishManager.js?v=20261217-p"></script>
+    <script src="js/net.js?v=20261217-p"></script>
+    <script src="js/meta.js?v=20261217-p"></script>
+    <script src="js/game.js?v=20261217-p"></script>
+    <script src="js/main.js?v=20261217-p"></script>
 </body>
 </html>
