@@ -1500,45 +1500,6 @@ button { font-family: inherit; cursor: pointer; border: none; }
 .mn-text { font-size: 17px; line-height: 1.6; margin-bottom: 18px; color: #eee4ff; }
 .mn-card .meta-btn { margin: 0 auto; }
 
-/* 會員登入 */
-#loginBox {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: rgba(0, 4, 20, .55);
-    z-index: 5;
-}
-#loginBox.hidden { display: none; }
-.login-card {
-    width: 470px;
-    padding: 24px 34px 18px;
-    border: 30px solid transparent;
-    border-image: url("../assets/images/art/panel.png") 44 fill / 30px stretch;
-    color: #fff;
-    text-align: center;
-    filter: drop-shadow(0 14px 30px rgba(0, 0, 0, .7));
-}
-.login-title { font: 900 30px var(--display); letter-spacing: 6px; color: #ffd84a; text-shadow: 0 3px 0 #6a2a00; margin-bottom: 16px; }
-.login-field { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
-.login-field span { width: 48px; font: 900 18px var(--display); text-align: right; }
-.login-field input {
-    flex: 1;
-    height: 44px;
-    padding: 0 14px;
-    border-radius: 10px;
-    border: 2px solid rgba(190, 150, 255, .6);
-    background: rgba(10, 6, 30, .8);
-    color: #fff;
-    font-size: 18px;
-    outline: none;
-}
-.login-field input:focus { border-color: #ffd84a; box-shadow: 0 0 10px rgba(255, 210, 80, .6); }
-.login-row { display: flex; gap: 12px; margin-top: 16px; }
-.login-row .meta-btn { flex: 1; min-width: 0; margin: 0; }
-#loginMsg { min-height: 22px; margin: 10px 0 4px; font-size: 15px; color: #ffb0b0; }
-.login-guest { border: 0; background: none; color: #bfe6ff; font: 900 17px var(--display); cursor: pointer; text-decoration: underline; }
-.login-guest:hover { color: #fff; }
 .mn-row { display: flex; gap: 12px; justify-content: center; }
 .mn-row .meta-btn { margin: 0; min-width: 160px; }
 .pay-test { margin-left: 12px; padding: 2px 10px; border-radius: 8px; background: #2a8a3a; color: #fff; font-size: 13px; letter-spacing: 0; }

@@ -286,7 +286,6 @@ class FishingGame {
         const progress = document.getElementById('progress');
         const text = document.getElementById('loadingText');
         const startBtn = document.getElementById('startBtn');
-        this.setupLogin();
         GameAssets.load(p => {
             progress.style.width = Math.round(p * 100) + '%';
         }).then(() => {
@@ -307,35 +306,6 @@ class FishingGame {
             startBtn.addEventListener('click', begin);
             this.setupMultiplayerLobby(begin);
         });
-    }
-
-    // 會員登入畫面：帳號密碼要有伺服器驗證，還沒架設前只能訪客進入
-    // 密碼不會存在瀏覽器，也不會送到任何地方
-    setupLogin() {
-        const box = document.getElementById('loginBox');
-        if (!box) return;
-        const msg = document.getElementById('loginMsg');
-        const user = document.getElementById('loginUser');
-        const pass = document.getElementById('loginPass');
-        const tryLogin = (label) => {
-            SFX.play('click');
-            if (!user.value.trim() || !pass.value) {
-                msg.textContent = '請輸入帳號和密碼';
-                return;
-            }
-            pass.value = '';
-            msg.textContent = `會員${label}尚未開放（需要架設會員伺服器），請先以訪客身分進入`;
-        };
-        document.getElementById('loginBtn').addEventListener('click', () => tryLogin('登入'));
-        document.getElementById('registerBtn').addEventListener('click', () => tryLogin('註冊'));
-        pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryLogin('登入'); });
-        document.getElementById('guestBtn').addEventListener('click', () => {
-            SFX.play('click');
-            pass.value = '';
-            box.classList.add('hidden');
-        });
-        // 收到多人邀請連結時直接跳過登入
-        if (new URLSearchParams(location.search).get('room')) box.classList.add('hidden');
     }
 
     // 載入畫面的多人大廳：建立 / 加入房間
